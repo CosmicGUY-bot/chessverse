@@ -19,6 +19,7 @@
     </div>
     <aside class="side-panel">
       <div class="panel-head"><div><p class="eyebrow">GAME SETUP</p><h2>New game</h2></div><span class="status-chip" id="game-state">READY</span></div>
+      <label for="game-mode">Game mode</label><select id="game-mode"><option value="ai" selected>Player vs Computer</option><option value="pvp">Player vs Player · Local</option></select>
       <label for="level">AI difficulty</label><select id="level"><option value="1">Level 1 · Beginner</option><option value="2">Level 2 · Easy</option><option value="3" selected>Level 3 · Casual</option><option value="4">Level 4 · Intermediate</option><option value="5">Level 5 · Advanced</option><option value="6">Level 6 · Expert</option></select>
       <label for="time-control">Time control</label><select id="time-control"><option value="3+0">3 min · No increment</option><option value="5+0" selected>5 min · No increment</option><option value="10+0">10 min · No increment</option><option value="3+2">3 min · +2 sec increment</option><option value="5+3">5 min · +3 sec increment</option><option value="10+5">10 min · +5 sec increment</option><option value="custom">Custom</option></select>
       <div class="custom-time-controls" id="custom-time-controls" hidden><label for="custom-minutes">Your time (minutes)</label><input id="custom-minutes" type="number" min="1" max="180" step="1" value="5"><label for="custom-increment">Increment per move (seconds)</label><input id="custom-increment" type="number" min="0" max="600" step="1" value="0"><small>Set increment to 0 for no extra time.</small></div>
@@ -34,8 +35,8 @@
     </aside>
   </section>
   <section class="analysis" id="analysis">
-    <div class="analysis-title"><div><p class="eyebrow">AFTER THE GAME</p><h2>Game review</h2></div><div class="analysis-actions"><label for="analysis-depth">Analysis depth</label><select id="analysis-depth"><option value="10">Quick · Depth 10</option><option value="12" selected>Standard · Depth 12</option><option value="14">Deep · Depth 14</option></select><button id="review" class="primary">Review game</button></div></div>
-    <p class="analysis-intro">Run a free local Stockfish review. Explore each move, compare it with the engine's best choice, see evaluation loss, and learn why a move was accurate or a mistake. Higher depth takes longer.</p>
+    <div class="analysis-title"><div><p class="eyebrow">AFTER THE GAME</p><h2>Game review</h2></div><div class="analysis-actions"><label for="analysis-depth">Analysis depth</label><select id="analysis-depth"><option value="8">Quick · Depth 8</option><option value="10" selected>Standard · Depth 10</option><option value="12">Deep · Depth 12</option><option value="14">Maximum · Depth 14</option></select><button id="review" class="primary">Review game</button></div></div>
+    <p class="analysis-intro">Run a free local Stockfish review. Explore each move, compare it with the engine's best choice, see evaluation loss, and learn why a move was accurate or a mistake. Quick analysis finishes sooner; deeper analysis can be more accurate but takes longer.</p>
     <div id="review-output" class="review-output"><span class="empty">Play a game, then choose Review game to analyse every move.</span></div>
   </section>
   <footer>ChessVerse · Built for learning and better chess. <span>© 2026</span></footer>
