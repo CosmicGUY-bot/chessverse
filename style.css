@@ -105,3 +105,42 @@
  .review-board-column .square{font-size:clamp(30px,10.5vw,49px)}
  .notation-list{max-height:220px}
 }
+
+
+/* Unified dark chess-play shell */
+body{background:#171717;color:#f2f2f2}
+.topbar{background:#202020;border-bottom-color:#363636}
+.brand-mark{background:#303b2d;color:#a8d879;border-color:#506341}
+.brand span:last-child{color:#a8d879}
+.hero{padding-top:35px}
+.hero h1 em{color:#a8d879}
+.hero-pill,.status-chip{background:#242424;border-color:#444;color:#c8d4c1}
+.workspace{gap:14px}
+.board-panel,.side-panel,.analysis{background:#202020;border-color:#3a3a3a;box-shadow:0 14px 38px #0005}
+.board-wrap{background:#282828}
+.playerbar{color:#f3f3f3}
+.avatar{background:#3b4935;color:#d9ebc9}
+.user-avatar{background:#deded0;color:#242424}
+.rating{color:#aaa}
+.side-panel{background:#202020}
+.side-panel select,.custom-time-controls input{background:#151515;border-color:#444}
+.custom-time-controls{background:#191919;border-color:#414141}
+button{background:#303030;border-color:#4a4a4a}
+.primary{background:#a8d879;border-color:#a8d879;color:#172013}
+.clock{background:#151515;border-color:#444;color:#e5edda}
+.moves{background:#151515;border-color:#414141}
+.move-line{border-color:#ffffff12}
+.move-line span:first-child,.note{color:#aaa}
+.moves-head h3{color:#f4f4f4}
+.analysis{background:#202020}
+.square.light{background:#eeeed2}
+.square.dark{background:#769656}
+.square.selected{background:#f6f669}
+.square.last{background-image:linear-gradient(#f6f66988,#f6f66988)}
+.review-move.active,.notation-move.active{background:#3b4934;border-color:#91bd6c;color:#fff}
+.notation-move.active i{color:#d7e9c9}
+@media(max-width:760px){
+ .hero{padding-top:25px}
+ .board-panel,.side-panel{border-radius:12px}
+ .board-wrap{padding:3px}
+}
