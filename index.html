@@ -30,7 +30,11 @@
       <div class="note" id="notice" aria-live="polite">Choose a square to make your first move.</div>
     </aside>
   </section>
-  <section class="analysis" id="analysis"><div class="analysis-title"><div><p class="eyebrow">AFTER THE GAME</p><h2>Game review</h2></div><button id="review" class="primary">Review game</button></div><p class="analysis-intro">Review shows the moves played and the final position. Engine-based move labels and deep explanations are planned for a later analysis module.</p><div id="review-output" class="review-output"><span class="empty">Finish a game or select Review game to see your move list.</span></div></section>
+  <section class="analysis" id="analysis">
+    <div class="analysis-title"><div><p class="eyebrow">AFTER THE GAME</p><h2>Game review</h2></div><div class="analysis-actions"><label for="analysis-depth">Analysis depth</label><select id="analysis-depth"><option value="10">Quick · Depth 10</option><option value="12" selected>Standard · Depth 12</option><option value="14">Deep · Depth 14</option></select><button id="review" class="primary">Review game</button></div></div>
+    <p class="analysis-intro">Run a free local Stockfish review. Explore each move, compare it with the engine's best choice, see evaluation loss, and learn why a move was accurate or a mistake. Higher depth takes longer.</p>
+    <div id="review-output" class="review-output"><span class="empty">Play a game, then choose Review game to analyse every move.</span></div>
+  </section>
   <footer>ChessVerse · Built for learning and better chess. <span>© 2026</span></footer>
 </main>
 </body></html>
