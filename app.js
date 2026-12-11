@@ -124,7 +124,7 @@
   function clearSelection() { selected = null; legal = []; }
   function fmt(ms) { const t=Math.max(0,Math.ceil(ms/1000)); return Math.floor(t/60)+':'+String(t%60).padStart(2,'0'); }
   function stopClock() { if(clockTimer) clearInterval(clockTimer); clockTimer=null; }
-  function resetClock() { stopClock(); const opt=$('time-control').value.split('+'); whiteMs=blackMs=Number(opt[0])*60000; incrementMs=Number(opt[1])*1000; clockStarted=false; clockExpired=false; lastTick=0; }
+  function resetClock() { stopClock(); const custom=$('time-control').value==='custom'; const opt=custom?[$('custom-minutes').value,$('custom-increment').value]:$('time-control').value.split('+'); const minutes=Math.min(180,Math.max(1,Number(opt[0])||5)); const seconds=Math.min(600,Math.max(0,Number(opt[1])||0)); whiteMs=blackMs=minutes*60000; incrementMs=seconds*1000; clockStarted=false; clockExpired=false; lastTick=0; }
   function startClock() { if(clockStarted||clockExpired) return; clockStarted=true; lastTick=Date.now(); clockTimer=setInterval(()=>{ const now=Date.now(), elapsed=now-lastTick; lastTick=now; if(game.turn()==='w') whiteMs-=elapsed; else blackMs-=elapsed; if(whiteMs<=0||blackMs<=0){ whiteMs=Math.max(0,whiteMs); blackMs=Math.max(0,blackMs); clockExpired=true; stopClock(); if(engine&&thinking) engine.postMessage('stop'); thinking=false; say(whiteMs===0?'Time out — Stockfish wins.':'Time out — you win!'); $('game-state').textContent='TIME OUT'; render(); return; } if($('white-clock')) $('white-clock').textContent=fmt(whiteMs); if($('black-clock')) $('black-clock').textContent=fmt(blackMs); },250); }
   function addIncrement(color) { if(color==='w') whiteMs+=incrementMs; else blackMs+=incrementMs; }
   function executePremove() { if(!queuedPremove || game.turn()!=='w' || game.game_over() || clockExpired) return; const p=queuedPremove; queuedPremove=null; const m=game.move({from:p.from,to:p.to,promotion:'q'}); if(m){ lastMove=m; playMoveSound(m); clearSelection(); addIncrement('w'); render(); if(game.game_over()) finish(); else window.setTimeout(aiMove,100); } else { say('Premove was not legal in the new position.'); render(); } }
@@ -404,7 +404,9 @@
   }
   $('new-game').addEventListener('click',newGame);
   if($('sound-toggle')) $('sound-toggle').addEventListener('click',()=>{soundEnabled=!soundEnabled;localStorage.setItem('chessverse-sound',soundEnabled?'on':'off');syncSoundButton();if(soundEnabled)playTone(560,0,.09,'triangle');say(soundEnabled?'Move sounds enabled.':'Move sounds muted.');});
-  $('time-control').addEventListener('change',()=>{resetClock();render();say('Time control updated. Start a new game to use it.');});
+  function syncCustomTimeControls(){const show=$('time-control').value==='custom';$('custom-time-controls').hidden=!show;resetClock();render();say('Time control updated. Start a new game to use it.');}
+  $('time-control').addEventListener('change',syncCustomTimeControls);
+  ['custom-minutes','custom-increment'].forEach(id=>$(id).addEventListener('change',()=>{if($('time-control').value==='custom'){resetClock();render();say('Custom clock updated. Start a new game to use it.');}}));
   $('premove-toggle').addEventListener('click',()=>{premoveMode=!premoveMode;if(!premoveMode){queuedPremove=null;clearSelection();}render();say(premoveMode?'Premove enabled. During Stockfish thinking, select your piece and destination.':'Premove disabled.');});
   $('flip-board').addEventListener('click',()=>{flipped=!flipped;render();});
   $('undo').addEventListener('click',()=>{
