@@ -16,6 +16,7 @@
   const files = 'abcdefgh';
   const glyph = { w:{k:'♔',q:'♕',r:'♖',b:'♗',n:'♘',p:'♙'}, b:{k:'♚',q:'♛',r:'♜',b:'♝',n:'♞',p:'♟'} };
   let selected = null, legal = [], flipped = false, thinking = false, lastMove = null;
+  let gameMode = 'ai';
   let pointerDrag = null, dragGhost = null, suppressBoardClick = false;
   let reviewPosition = null, reviewIndex = -1;
   let engine = null, engineReady = false, pendingPromotion = null, dragFrom = null;
@@ -138,7 +139,13 @@
       });
       boardEl.appendChild(btn);
     }));
-    $('turn-status').textContent = reviewPosition ? 'Reviewing move '+(reviewIndex+1) : (game.game_over() ? 'Game finished' : (game.turn() === 'w' ? 'Your turn — White' : 'Black to move'));
+    $('turn-status').textContent = reviewPosition ? 'Reviewing move '+(reviewIndex+1) : (game.game_over() ? 'Game finished' : (gameMode==='pvp' ? (game.turn()==='w'?'White to move':'Black to move') : (game.turn() === 'w' ? 'Your turn — White' : 'Stockfish to move')));
+    const bars=document.querySelectorAll('.playerbar b');
+    const smalls=document.querySelectorAll('.playerbar small');
+    if(bars[0])bars[0].textContent=gameMode==='pvp'?'White':'ChessVerse AI';
+    if(smalls[0])smalls[0].textContent=gameMode==='pvp'?'Player 1':'Computer opponent';
+    if(bars[1])bars[1].textContent=gameMode==='pvp'?'Black':'You';
+    if(smalls[1])smalls[1].textContent=gameMode==='pvp'?'Player 2':'Player';
     $('game-state').textContent = reviewPosition ? 'REVIEW' : (game.game_over() ? 'FINISHED' : (thinking ? 'THINKING' : 'IN PLAY'));
     $('ai-status').textContent = engineFailed ? 'Engine unavailable' : (thinking ? 'Stockfish is thinking…' : 'Stockfish 19 Lite opponent');
     if ($('white-clock')) { $('white-clock').textContent = fmt(whiteMs); $('black-clock').textContent = fmt(blackMs); }
@@ -197,22 +204,23 @@
   }
   function onSquare(sq) {
     if (game.game_over() || clockExpired || pendingPromotion) return;
-    if ((thinking || game.turn() !== 'w') && premoveMode) {
+    if (gameMode==='ai' && (thinking || game.turn() !== 'w') && premoveMode) {
       const p=game.get(sq);
       if(selected && sq!==selected){ queuePremove(selected,sq); return; }
       if(p && p.color==='w'){ selected=sq; legal=[]; render(); return; }
       if(selected){ clearSelection(); render(); } return;
     }
-    if (thinking || game.turn() !== 'w') return;
+    if (gameMode==='ai' && (thinking || game.turn() !== 'w')) return;
     const p = game.get(sq);
+    if(p && p.color!==game.turn()){clearSelection();render();return;}
     if (selected && legal.some(m => m.to === sq)) { attemptMove(selected, sq); return; }
     if (p && p.color === 'w') { selected = sq; legal = game.moves({square:sq, verbose:true}); }
     else clearSelection();
     render();
   }
   function attemptMove(from, to) {
-    if ((thinking || game.turn() !== 'w') && premoveMode) { queuePremove(from,to); return; }
-    if (thinking || game.turn() !== 'w' || game.game_over() || clockExpired) return;
+    if (gameMode==='ai' && (thinking || game.turn() !== 'w') && premoveMode) { queuePremove(from,to); return; }
+    if ((gameMode==='ai' && (thinking || game.turn() !== 'w')) || game.game_over() || clockExpired) return;
     const candidates = game.moves({square:from, verbose:true}).filter(m => m.to === to);
     if (!candidates.length) { clearSelection(); render(); return; }
     const promotes = candidates.some(m => m.flags && m.flags.indexOf('p') !== -1);
@@ -225,7 +233,7 @@
     $('promotion-options').innerHTML = '';
     [['q','Queen'],['r','Rook'],['b','Bishop'],['n','Knight']].forEach(([type,label]) => {
       const b = document.createElement('button'); b.className='promotion-choice';
-      b.innerHTML = '<span>'+glyph.w[type]+'</span><small>'+label+'</small>';
+      b.innerHTML = '<span>'+glyph[game.turn()][type]+'</span><small>'+label+'</small>';
       b.addEventListener('click', () => { const p = pendingPromotion; pendingPromotion = null; modal.hidden = true; commitMove(p.from,p.to,type); });
       $('promotion-options').appendChild(b);
     });
@@ -235,9 +243,9 @@
     const move = game.move({from,to,promotion:promotion || 'q'});
     clearSelection();
     if (!move) { render(); return; }
-    lastMove = move; playMoveSound(move); addIncrement('w'); renderAnimatedMove(move);
+    lastMove = move; playMoveSound(move); addIncrement(move.color); renderAnimatedMove(move);
     if (game.game_over()) { finish(); return; }
-    window.setTimeout(aiMove, 120);
+    if(gameMode==='ai' && game.turn()==='b') window.setTimeout(aiMove, 120);
   }
   function initEngine() {
     try {
@@ -283,7 +291,7 @@
     } catch (err) { engineFailed = true; say('Could not start Stockfish in this browser.'); }
   }
   function aiMove() {
-    if (game.game_over()) return;
+    if (gameMode!=='ai' || game.game_over()) return;
     if (!engine || !engineReady) { say('Stockfish is still loading. Please wait a moment.'); return; }
     thinking = true; render();
     engine.postMessage('stop');
@@ -293,7 +301,8 @@
   }
   function finish() {
     stopClock();
-    const msg = game.in_checkmate() ? (game.turn()==='w' ? 'Checkmate — Stockfish wins.' : 'Checkmate — you win!') : game.in_draw() ? 'Draw game.' : 'Game over.';
+    const winner=game.turn()==='w'?'Black':'White';
+    const msg = game.in_checkmate() ? (gameMode==='pvp' ? 'Checkmate — '+winner+' wins.' : (game.turn()==='w' ? 'Checkmate — Stockfish wins.' : 'Checkmate — you win!')) : game.in_draw() ? 'Draw game.' : 'Game over.';
     say(msg); playEndSound(game.in_checkmate()); $('ai-status').textContent = 'Game complete'; render();
   }
 
@@ -574,6 +583,8 @@
 
   function newGame() {
     if (document.querySelector('.workspace')?.style.display==='none') returnToGame();
+    gameMode=$('game-mode')?.value||'ai';
+    thinking=false;
     if (engine && thinking) engine.postMessage('stop');
     game.reset(); reviewPosition=null; reviewIndex=-1; clearSelection(); lastMove=null; thinking=false; pendingPromotion=null; queuedPremoves=[]; resetClock();
     $('promotion-modal').hidden=true;
@@ -583,12 +594,12 @@
   }
   // Pointer-based drag: avoids unreliable native HTML5 drag behaviour and supports trackpads/touch.
   boardEl.addEventListener('pointerdown', e => {
-    if (reviewPosition || ((!premoveMode) && (thinking || game.turn() !== 'w')) || game.game_over() || clockExpired) return;
+    if (reviewPosition || (gameMode==='ai' && (!premoveMode) && (thinking || game.turn() !== 'w')) || game.game_over() || clockExpired) return;
     const squareEl=e.target.closest('.square');
     const pieceEl=e.target.closest('.piece');
     if(!squareEl || !pieceEl) return;
     const from=squareEl.dataset.square, piece=game.get(from);
-    if(!piece || piece.color!=='w') return;
+    if(!piece || (gameMode==='pvp'?piece.color!==game.turn():piece.color!=='w')) return;
     const rect=pieceEl.getBoundingClientRect();
     pointerDrag={pointerId:e.pointerId,from,startX:e.clientX,startY:e.clientY,dragging:false,offsetX:rect.width/2,offsetY:rect.height/2};
   });
@@ -605,7 +616,7 @@
       }
       const sourceSquare=boardEl.querySelector('[data-square="'+pointerDrag.from+'"]');
       if(sourceSquare) sourceSquare.classList.add('drag-source');
-      selected=pointerDrag.from;legal=(thinking || game.turn()!=='w') ? [] : game.moves({square:pointerDrag.from,verbose:true});
+      selected=pointerDrag.from;legal=(gameMode==='ai' && (thinking || game.turn()!=='w')) ? [] : game.moves({square:pointerDrag.from,verbose:true});
       boardEl.querySelectorAll('.square').forEach(el=>{if(legal.some(m=>m.to===el.dataset.square))el.classList.add('legal');});
     }
     if(pointerDrag.dragging && dragGhost) dragGhost.style.transform='translate3d('+(e.clientX-pointerDrag.offsetX)+'px,'+(e.clientY-pointerDrag.offsetY)+'px,0)';
@@ -630,6 +641,7 @@
   });
   document.addEventListener('pointercancel',()=>{pointerDrag=null;if(dragGhost){dragGhost.remove();dragGhost=null;}clearSelection();render();});
   $('new-game').addEventListener('click',newGame);
+  if($('game-mode'))$('game-mode').addEventListener('change',newGame);
   if($('sound-toggle')) $('sound-toggle').addEventListener('click',()=>{soundEnabled=!soundEnabled;localStorage.setItem('chessverse-sound',soundEnabled?'on':'off');syncSoundButton();if(soundEnabled)playTone(560,0,.09,'triangle');say(soundEnabled?'Move sounds enabled.':'Move sounds muted.');});
   function syncCustomTimeControls(){const show=$('time-control').value==='custom';$('custom-time-controls').hidden=!show;resetClock();render();say('Time control updated. Start a new game to use it.');}
   $('time-control').addEventListener('change',syncCustomTimeControls);
@@ -638,7 +650,7 @@
   $('flip-board').addEventListener('click',()=>{flipped=!flipped;render();});
   $('undo').addEventListener('click',()=>{
     if (thinking) { engine.postMessage('stop'); thinking=false; }
-    game.undo(); if (game.turn()==='b') game.undo();
+    game.undo(); if (gameMode==='ai' && game.turn()==='b') game.undo();
     queuedPremoves=[]; resetClock(); clearSelection(); lastMove=null; render(); say('Your last turn was undone.');
   });
   $('hint').addEventListener('click',()=>{
