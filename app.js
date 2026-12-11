@@ -147,7 +147,9 @@
     if(bars[1])bars[1].textContent=gameMode==='pvp'?'Black':'You';
     if(smalls[1])smalls[1].textContent=gameMode==='pvp'?'Player 2':'Player';
     $('game-state').textContent = reviewPosition ? 'REVIEW' : (game.game_over() ? 'FINISHED' : (thinking ? 'THINKING' : 'IN PLAY'));
-    $('ai-status').textContent = engineFailed ? 'Engine unavailable' : (thinking ? 'Stockfish is thinking…' : 'Stockfish 19 Lite opponent');
+    $('ai-status').textContent = gameMode==='pvp' ? 'Two local players' : (engineFailed ? 'Engine unavailable' : (thinking ? 'Stockfish is thinking…' : 'Stockfish 19 Lite opponent'));
+    if($('ai-level-label'))$('ai-level-label').textContent=gameMode==='pvp'?'P1':'Level '+level();
+    const bottomRating=document.querySelector('.bottom-player .rating');if(bottomRating)bottomRating.textContent=gameMode==='pvp'?'P2':'YOU';
     if ($('white-clock')) { $('white-clock').textContent = fmt(whiteMs); $('black-clock').textContent = fmt(blackMs); }
     if ($('premove-toggle')) $('premove-toggle').textContent = 'Premove: ' + (premoveMode ? 'On' : 'Off');
     renderMoves();
@@ -178,7 +180,7 @@
   function fmt(ms) { const t=Math.max(0,Math.ceil(ms/1000)); return Math.floor(t/60)+':'+String(t%60).padStart(2,'0'); }
   function stopClock() { if(clockTimer) clearInterval(clockTimer); clockTimer=null; }
   function resetClock() { stopClock(); const custom=$('time-control').value==='custom'; const opt=custom?[$('custom-minutes').value,$('custom-increment').value]:$('time-control').value.split('+'); const minutes=Math.min(180,Math.max(1,Number(opt[0])||5)); const seconds=Math.min(600,Math.max(0,Number(opt[1])||0)); whiteMs=blackMs=minutes*60000; incrementMs=seconds*1000; clockStarted=false; clockExpired=false; lastTick=0; }
-  function startClock() { if(clockStarted||clockExpired) return; clockStarted=true; lastTick=Date.now(); clockTimer=setInterval(()=>{ const now=Date.now(), elapsed=now-lastTick; lastTick=now; if(game.turn()==='w') whiteMs-=elapsed; else blackMs-=elapsed; if(whiteMs<=0||blackMs<=0){ whiteMs=Math.max(0,whiteMs); blackMs=Math.max(0,blackMs); clockExpired=true; stopClock(); if(engine&&thinking) engine.postMessage('stop'); thinking=false; say(whiteMs===0?'Time out — Stockfish wins.':'Time out — you win!'); $('game-state').textContent='TIME OUT'; render(); return; } if($('white-clock')) $('white-clock').textContent=fmt(whiteMs); if($('black-clock')) $('black-clock').textContent=fmt(blackMs); },250); }
+  function startClock() { if(clockStarted||clockExpired) return; clockStarted=true; lastTick=Date.now(); clockTimer=setInterval(()=>{ const now=Date.now(), elapsed=now-lastTick; lastTick=now; if(game.turn()==='w') whiteMs-=elapsed; else blackMs-=elapsed; if(whiteMs<=0||blackMs<=0){ whiteMs=Math.max(0,whiteMs); blackMs=Math.max(0,blackMs); clockExpired=true; stopClock(); if(engine&&thinking) engine.postMessage('stop'); thinking=false; say(gameMode==='pvp' ? (whiteMs===0?'Time out — Black wins.':'Time out — White wins.') : (whiteMs===0?'Time out — Stockfish wins.':'Time out — you win!')); $('game-state').textContent='TIME OUT'; render(); return; } if($('white-clock')) $('white-clock').textContent=fmt(whiteMs); if($('black-clock')) $('black-clock').textContent=fmt(blackMs); },250); }
   function addIncrement(color) { if(color==='w') whiteMs+=incrementMs; else blackMs+=incrementMs; }
   function renderPremoveQueue(){
     const el=$('premove-queue'); if(!el) return;
@@ -516,7 +518,8 @@
         const best=await engineSearch(reviewWorker,fen,depth);
         const bestInfo=best.info[1]||Object.values(best.info).sort((a,b)=>b.depth-a.depth)[0];
         const bestScore=scoreNumber(bestInfo);
-        const played=await engineSearch(reviewWorker,fen,depth,uci);
+        const matchedCandidate=Object.values(best.info).find(x=>x.pv&&x.pv.split(/\s+/)[0]===uci);
+        const played=matchedCandidate?{info:{1:matchedCandidate}}:await engineSearch(reviewWorker,fen,depth,uci);
         const playedInfo=played.info[1]||Object.values(played.info).sort((a,b)=>b.depth-a.depth)[0];
         const playedScore=scoreNumber(playedInfo);
         const loss=bestScore===null||playedScore===null?0:Math.max(0,bestScore-playedScore);
@@ -583,13 +586,13 @@
 
   function newGame() {
     if (document.querySelector('.workspace')?.style.display==='none') returnToGame();
+    if (engine && thinking) engine.postMessage('stop');
     gameMode=$('game-mode')?.value||'ai';
     thinking=false;
-    if (engine && thinking) engine.postMessage('stop');
     game.reset(); reviewPosition=null; reviewIndex=-1; clearSelection(); lastMove=null; thinking=false; pendingPromotion=null; queuedPremoves=[]; resetClock();
     $('promotion-modal').hidden=true;
     reviewResults=[]; $('review-output').innerHTML='<span class="empty">Play a game, then choose Review game.</span>';
-    say(engineReady ? 'New game started. You play White.' : 'New game started. Loading Stockfish…');
+    say(gameMode==='pvp' ? 'Local Player vs Player game started. White moves first.' : (engineReady ? 'New game started. You play White.' : 'New game started. Loading Stockfish…'));
     render();
   }
   // Pointer-based drag: avoids unreliable native HTML5 drag behaviour and supports trackpads/touch.
