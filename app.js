@@ -139,7 +139,7 @@
   }
   function initEngine() {
     try {
-      engine = new Worker('./stockfish-worker.js?v=sf1901-releaseblob1');
+      engine = new Worker('./stockfish-worker.js?v=sf1901-unpkg1');
       engineReady = false;
       engineFailed = false;
       $('ai-status').textContent = 'Loading Stockfish…';
