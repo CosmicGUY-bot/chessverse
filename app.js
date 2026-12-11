@@ -16,6 +16,7 @@
   const files = 'abcdefgh';
   const glyph = { w:{k:'♔',q:'♕',r:'♖',b:'♗',n:'♘',p:'♙'}, b:{k:'♚',q:'♛',r:'♜',b:'♝',n:'♞',p:'♟'} };
   let selected = null, legal = [], flipped = false, thinking = false, lastMove = null;
+  let reviewPosition = null, reviewIndex = -1;
   let engine = null, engineReady = false, pendingPromotion = null, dragFrom = null;
   let premoveMode = false, queuedPremove = null;
   let whiteMs = 300000, blackMs = 300000, incrementMs = 0, clockStarted = false, clockTimer = null, lastTick = 0, clockExpired = false;
@@ -65,9 +66,11 @@
   }
   function render() {
     boardEl.innerHTML = '';
+    const displayGame = reviewPosition ? new Chess(reviewPosition) : game;
+    const displayLastMove = reviewPosition && reviewResults[reviewIndex] ? {from:reviewResults[reviewIndex].uci.slice(0,2),to:reviewResults[reviewIndex].uci.slice(2,4)} : lastMove;
     const {ranks, cols} = coords();
     ranks.forEach(rank => cols.forEach(file => {
-      const sq = files[file] + rank, piece = game.get(sq);
+      const sq = files[file] + rank, piece = displayGame.get(sq);
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.className = 'square ' + (((file + rank) % 2 === 0) ? 'light' : 'dark');
@@ -75,13 +78,13 @@
       btn.setAttribute('role','gridcell');
       btn.setAttribute('aria-label', sq + (piece ? ' ' + (piece.color === 'w' ? 'white ' : 'black ') + piece.type : ' empty'));
       if (selected === sq) btn.classList.add('selected');
-      if (lastMove && (lastMove.from === sq || lastMove.to === sq)) btn.classList.add('last');
+      if (displayLastMove && (displayLastMove.from === sq || displayLastMove.to === sq)) btn.classList.add('last');
       if (legal.some(m => m.to === sq)) btn.classList.add(piece ? 'capture' : 'legal');
       if (piece) {
         const span = document.createElement('span');
         span.textContent = glyph[piece.color][piece.type];
         span.className = 'piece ' + (piece.color === 'w' ? 'piece-white' : 'piece-black');
-        if (piece.color === 'w' && game.turn() === 'w' && !thinking) span.draggable = true;
+        if (!reviewPosition && piece.color === 'w' && game.turn() === 'w' && !thinking) span.draggable = true;
         btn.appendChild(span);
       }
       if ((!flipped && rank === 1) || (flipped && rank === 8)) {
@@ -90,11 +93,11 @@
       if ((flipped && file === 7) || (!flipped && file === 0)) {
         const r = document.createElement('i'); r.className = 'rank-coord'; r.textContent = rank; btn.appendChild(r);
       }
-      btn.addEventListener('click', () => onSquare(sq));
+      btn.addEventListener('click', () => { if (!reviewPosition) onSquare(sq); });
       btn.addEventListener('dragover', e => { if (dragFrom) e.preventDefault(); });
       btn.addEventListener('drop', e => {
         e.preventDefault();
-        if (dragFrom) { const from = dragFrom; dragFrom = null; attemptMove(from, sq); }
+        if (dragFrom && !reviewPosition) { const from = dragFrom; dragFrom = null; attemptMove(from, sq); }
       });
       const pieceEl = btn.querySelector('.piece');
       if (pieceEl) {
@@ -107,12 +110,13 @@
       }
       boardEl.appendChild(btn);
     }));
-    $('turn-status').textContent = game.game_over() ? 'Game finished' : (game.turn() === 'w' ? 'Your turn — White' : 'Black to move');
-    $('game-state').textContent = game.game_over() ? 'FINISHED' : (thinking ? 'THINKING' : 'IN PLAY');
+    $('turn-status').textContent = reviewPosition ? 'Reviewing move '+(reviewIndex+1) : (game.game_over() ? 'Game finished' : (game.turn() === 'w' ? 'Your turn — White' : 'Black to move'));
+    $('game-state').textContent = reviewPosition ? 'REVIEW' : (game.game_over() ? 'FINISHED' : (thinking ? 'THINKING' : 'IN PLAY'));
     $('ai-status').textContent = engineFailed ? 'Engine unavailable' : (thinking ? 'Stockfish is thinking…' : 'Stockfish 19 Lite opponent');
     if ($('white-clock')) { $('white-clock').textContent = fmt(whiteMs); $('black-clock').textContent = fmt(blackMs); }
     if ($('premove-toggle')) $('premove-toggle').textContent = 'Premove: ' + (premoveMode ? 'On' : 'Off');
     renderMoves();
+    if (reviewPosition) drawReviewArrow();
   }
   function renderMoves() {
     const list = game.history();
@@ -292,24 +296,44 @@
     return "Blunder";
   }
   function moveExplanation(item) {
-    if(item.classification==="Book")return "This move matches a recognised opening-book line in ChessVerse's small built-in opening reference.";
-    if(item.classification==="Brilliant")return "A strong engine-approved move that appears to leave a valuable piece capturable while keeping the evaluation almost unchanged. Brilliant is a heuristic label, not an official Chess.com rating.";
-    if(item.classification==="Great")return "This was the only legal move in the position and it preserves the evaluation.";
-    if(item.loss<=10)return "This move keeps almost all of the engine's evaluation. It is essentially the top choice at the selected analysis depth.";
-    if(item.loss<=25)return "A very accurate move. The engine's top choice was "+item.bestSan+", but your move gives up only about "+item.loss.toFixed(2)+" pawns of evaluation.";
-    if(item.loss<=50)return "A good practical move, though "+item.bestSan+" was more precise. The estimated evaluation loss is "+item.loss.toFixed(2)+" pawns.";
-    if(item.loss<=100)return "An inaccuracy: "+item.bestSan+" was stronger. This move gives the opponent a noticeably better position.";
-    if(item.loss<=200)return "A mistake: "+item.bestSan+" was the best continuation. The move loses about "+item.loss.toFixed(2)+" pawns of evaluation.";
-    return "A blunder: the engine finds a much stronger move, "+item.bestSan+". This move changes the evaluation by about "+item.loss.toFixed(2)+" pawns.";
+    const bits=[];
+    if(item.captured) bits.push(item.pieceName+' takes the '+item.capturedName+' on '+item.to+'.');
+    else bits.push(item.pieceName+' moves from '+item.from+' to '+item.to+'.');
+    if(item.check) bits.push(item.mate?'This is checkmate.':'This gives check and forces the king to respond.');
+    if(item.promotion) bits.push('The pawn promotes to a '+item.promotion+'.');
+    if(item.classification==='Brilliant') bits.push('A non-pawn piece is offered as a sacrifice, and the engine continuation keeps a clearly winning advantage. This label is conservative and engine-estimated.');
+    else if(item.loss>100) bits.push('This lets the opponent improve their position substantially. The engine preferred '+item.bestSan+'.');
+    else if(item.loss>25) bits.push('The move leaves a stronger continuation available: '+item.bestSan+'.');
+    else bits.push('The move keeps most of the position’s evaluation.');
+    if(item.pvSan) bits.push('Main continuation: '+item.pvSan+'.');
+    return bits.join(' ');
   }
   function renderReviewDetail(index) {
     const item=reviewResults[index], box=$("review-detail");
     if(!item||!box)return;
+    reviewIndex=index; reviewPosition=item.afterFen; render();
     box.innerHTML='<div class="detail-top"><span class="move-badge '+item.classification.toLowerCase()+'">'+escapeHtml(item.classification)+'</span><b>'+escapeHtml(item.moveNumber)+'. '+escapeHtml(item.san)+'</b><span class="detail-eval">Loss '+item.loss.toFixed(2)+'</span></div>'+
       '<p>'+escapeHtml(moveExplanation(item))+'</p>'+
       '<div class="detail-grid"><div><small>Best move</small><strong>'+escapeHtml(item.bestSan)+'</strong></div><div><small>Played move</small><strong>'+escapeHtml(item.san)+'</strong></div><div><small>Best eval</small><strong>'+escapeHtml(item.bestEvalText)+'</strong></div><div><small>After move</small><strong>'+escapeHtml(item.playedEvalText)+'</strong></div></div>'+
       '<div class="pv-box"><small>TOP ENGINE CANDIDATES</small>'+item.candidates.map((x,i)=>'<strong class="candidate-line"><span>'+(i+1)+'.</span> '+escapeHtml(x.san)+' <em>'+escapeHtml(x.score)+'</em></strong>').join("")+'</div>'+
-      '<div class="pv-box"><small>PRINCIPAL VARIATION</small><strong>'+escapeHtml(item.pvSan||"No line available")+'</strong></div>';
+      '<div class="pv-box"><small>PRINCIPAL VARIATION</small><strong>'+escapeHtml(item.pvSan||"No line available")+'</strong></div>'+ '<div class="review-nav"><button id="review-prev" '+(index===0?'disabled':'')+'>← Previous</button><span>Move '+(index+1)+' / '+reviewResults.length+'</span><button id="review-next" '+(index===reviewResults.length-1?'disabled':'')+'>Next →</button><button id="review-live">Return to live board</button></div>';
+    $("review-prev").addEventListener('click',()=>renderReviewDetail(index-1));
+    $("review-next").addEventListener('click',()=>renderReviewDetail(index+1));
+    $("review-live").addEventListener('click',()=>{reviewPosition=null;reviewIndex=-1;render();});
+  }
+  function drawReviewArrow() {
+    const old=boardEl.querySelector('.review-arrow-layer'); if(old)old.remove();
+    const item=reviewResults[reviewIndex]; if(!item)return;
+    const layer=document.createElementNS('http://www.w3.org/2000/svg','svg');
+    layer.setAttribute('viewBox','0 0 8 8'); layer.setAttribute('preserveAspectRatio','none'); layer.setAttribute('class','review-arrow-layer');
+    const pos=sq=>{const file=files.indexOf(sq[0]),rank=Number(sq[1])-1;return {x:(flipped?7-file:file)+.5,y:(flipped?rank:7-rank)+.5};};
+    const a=pos(item.from),b=pos(item.to);
+    const line=document.createElementNS(layer.namespaceURI,'line');
+    ['x1','y1','x2','y2'].forEach((k,i)=>line.setAttribute(k,[a.x,a.y,b.x,b.y][i]));
+    line.setAttribute('stroke','#f5c84c'); line.setAttribute('stroke-width','.12'); line.setAttribute('stroke-linecap','round'); line.setAttribute('marker-end','url(#review-arrowhead)');
+    const defs=document.createElementNS(layer.namespaceURI,'defs'),marker=document.createElementNS(layer.namespaceURI,'marker');
+    marker.setAttribute('id','review-arrowhead'); marker.setAttribute('markerWidth','5'); marker.setAttribute('markerHeight','5'); marker.setAttribute('refX','4'); marker.setAttribute('refY','2.5'); marker.setAttribute('orient','auto');
+    const head=document.createElementNS(layer.namespaceURI,'path');head.setAttribute('d','M0,0 L5,2.5 L0,5 z');head.setAttribute('fill','#f5c84c');marker.appendChild(head);defs.appendChild(marker);layer.appendChild(defs);layer.appendChild(line);boardEl.appendChild(layer);
   }
   function renderReview() {
     const out=$("review-output");
@@ -367,13 +391,15 @@
         const after=new Chess(fen);after.move({from:mv.from,to:mv.to,promotion:mv.promotion||"q"});
         const movedPiece=fen.split(" ")[0]; // Material-sacrifice heuristic: immediate legal capture of the moved piece.
         const targetPiece=after.get(mv.to);
-        const sacrifice=!!targetPiece&&pieceValue[targetPiece.type]>=3&&after.moves({verbose:true}).some(x=>x.to===mv.to&&x.captured);
+        const captureThreat=!!targetPiece&&pieceValue[targetPiece.type]>=3&&after.moves({verbose:true}).some(x=>x.to===mv.to&&x.captured);
+        const sacrifice=captureThreat && mv.piece!=='p' && bestScore>=150 && loss<=25;
         const book=isBookMove(prefix,uci);
         const classification=moveClass(loss,legalCount,sacrifice,book);
         const pv=bestInfo?.pv||"";
         reviewResults.push({
           moveNumber:(Math.floor(i/2)+1)+(mv.color==="b"?"…":""),
           san:mv.san, color:mv.color, uci, bestUci, bestSan:bestMove?bestMove.san:"Unavailable",
+          beforeFen:fen, afterFen:after.fen(), from:mv.from, to:mv.to, pieceName:({p:'Pawn',n:'Knight',b:'Bishop',r:'Rook',q:'Queen',k:'King'})[mv.piece], captured:mv.captured||'', capturedName:mv.captured?({p:'pawn',n:'knight',b:'bishop',r:'rook',q:'queen',k:'king'})[mv.captured]:'', check:!!mv.san.match(/[+#]/), mate:mv.san.includes('#'), promotion:mv.promotion||'',
           loss,classification,pvSan:pvSan(fen,pv),
           candidates:Object.keys(best.info).sort((a,b)=>Number(a)-Number(b)).map(k=>{const x=best.info[k],n=scoreNumber(x);return {san:pvSan(fen,x.pv),score:x.type==="mate"?"Mate "+x.value:(n>=0?"+":"")+n.toFixed(2)};}),
           bestEvalText:bestInfo?(bestInfo.type==="mate"?"Mate "+bestInfo.value:(bestScore>=0?"+":"")+bestScore.toFixed(2)):"—",
@@ -396,7 +422,7 @@
 
   function newGame() {
     if (engine && thinking) engine.postMessage('stop');
-    game.reset(); clearSelection(); lastMove=null; thinking=false; pendingPromotion=null; queuedPremove=null; resetClock();
+    game.reset(); reviewPosition=null; reviewIndex=-1; clearSelection(); lastMove=null; thinking=false; pendingPromotion=null; queuedPremove=null; resetClock();
     $('promotion-modal').hidden=true;
     reviewResults=[]; $('review-output').innerHTML='<span class="empty">Play a game, then choose Review game.</span>';
     say(engineReady ? 'New game started. You play White.' : 'New game started. Loading Stockfish…');
