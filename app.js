@@ -273,7 +273,8 @@
     box.innerHTML='<div class="detail-top"><span class="move-badge '+item.classification.toLowerCase()+'">'+escapeHtml(item.classification)+'</span><b>'+escapeHtml(item.moveNumber)+'. '+escapeHtml(item.san)+'</b><span class="detail-eval">Loss '+item.loss.toFixed(2)+'</span></div>'+
       '<p>'+escapeHtml(moveExplanation(item))+'</p>'+
       '<div class="detail-grid"><div><small>Best move</small><strong>'+escapeHtml(item.bestSan)+'</strong></div><div><small>Played move</small><strong>'+escapeHtml(item.san)+'</strong></div><div><small>Best eval</small><strong>'+escapeHtml(item.bestEvalText)+'</strong></div><div><small>After move</small><strong>'+escapeHtml(item.playedEvalText)+'</strong></div></div>'+
-      '<div class="pv-box"><small>ENGINE PRINCIPAL VARIATION</small><strong>'+escapeHtml(item.pvSan||"No line available")+'</strong></div>';
+      '<div class="pv-box"><small>TOP ENGINE CANDIDATES</small>'+item.candidates.map((x,i)=>'<strong class="candidate-line"><span>'+(i+1)+'.</span> '+escapeHtml(x.san)+' <em>'+escapeHtml(x.score)+'</em></strong>').join("")+'</div>'+
+      '<div class="pv-box"><small>PRINCIPAL VARIATION</small><strong>'+escapeHtml(item.pvSan||"No line available")+'</strong></div>';
   }
   function renderReview() {
     const out=$("review-output");
@@ -339,6 +340,7 @@
           moveNumber:(Math.floor(i/2)+1)+(mv.color==="b"?"…":""),
           san:mv.san, color:mv.color, uci, bestUci, bestSan:bestMove?bestMove.san:"Unavailable",
           loss,classification,pvSan:pvSan(fen,pv),
+          candidates:Object.keys(best.info).sort((a,b)=>Number(a)-Number(b)).map(k=>{const x=best.info[k],n=scoreNumber(x);return {san:pvSan(fen,x.pv),score:x.type==="mate"?"Mate "+x.value:(n>=0?"+":"")+n.toFixed(2)};}),
           bestEvalText:bestInfo?(bestInfo.type==="mate"?"Mate "+bestInfo.value:(bestScore>=0?"+":"")+bestScore.toFixed(2)):"—",
           playedEvalText:playedInfo?(playedInfo.type==="mate"?"Mate "+playedInfo.value:(playedScore>=0?"+":"")+playedScore.toFixed(2)):"—"
         });
