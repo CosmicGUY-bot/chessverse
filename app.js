@@ -109,11 +109,9 @@
       btn.setAttribute('role','gridcell');
       btn.setAttribute('aria-label', sq + (piece ? ' ' + (piece.color === 'w' ? 'white ' : 'black ') + piece.type : ' empty'));
       if (selected === sq) btn.classList.add('selected');
-      queuedPremoves.forEach((pm,i)=>{ 
-        if(pm.from===sq || pm.to===sq){
-          btn.classList.add('premove-square');
-          const tag=document.createElement('span');tag.className='premove-badge '+(pm.from===sq?'premove-from':'premove-to');tag.textContent=(i+1)+(pm.from===sq?' FROM':' TO');btn.appendChild(tag);
-        }
+      queuedPremoves.forEach(pm=>{
+        if(pm.from===sq) btn.classList.add('premove-from-square');
+        if(pm.to===sq) btn.classList.add('premove-to-square');
       });
       if (displayLastMove && (displayLastMove.from === sq || displayLastMove.to === sq)) btn.classList.add('last');
       if (legal.some(m => m.to === sq)) btn.classList.add(piece ? 'capture' : 'legal');
@@ -153,7 +151,6 @@
     if ($('white-clock')) { $('white-clock').textContent = fmt(whiteMs); $('black-clock').textContent = fmt(blackMs); }
     if ($('premove-toggle')) $('premove-toggle').textContent = 'Premove: ' + (premoveMode ? 'On' : 'Off');
     renderMoves();
-    renderPremoveQueue();
     if (reviewPosition) drawReviewArrow();
   }
   function renderAnimatedMove(move) {
@@ -182,12 +179,6 @@
   function resetClock() { stopClock(); const custom=$('time-control').value==='custom'; const opt=custom?[$('custom-minutes').value,$('custom-increment').value]:$('time-control').value.split('+'); const minutes=Math.min(180,Math.max(1,Number(opt[0])||5)); const seconds=Math.min(600,Math.max(0,Number(opt[1])||0)); whiteMs=blackMs=minutes*60000; incrementMs=seconds*1000; clockStarted=false; clockExpired=false; lastTick=0; }
   function startClock() { if(clockStarted||clockExpired) return; clockStarted=true; lastTick=Date.now(); clockTimer=setInterval(()=>{ const now=Date.now(), elapsed=now-lastTick; lastTick=now; if(game.turn()==='w') whiteMs-=elapsed; else blackMs-=elapsed; if(whiteMs<=0||blackMs<=0){ whiteMs=Math.max(0,whiteMs); blackMs=Math.max(0,blackMs); clockExpired=true; stopClock(); if(engine&&thinking) engine.postMessage('stop'); thinking=false; say(gameMode==='pvp' ? (whiteMs===0?'Time out — Black wins.':'Time out — White wins.') : (whiteMs===0?'Time out — Stockfish wins.':'Time out — you win!')); $('game-state').textContent='TIME OUT'; render(); return; } if($('white-clock')) $('white-clock').textContent=fmt(whiteMs); if($('black-clock')) $('black-clock').textContent=fmt(blackMs); },250); }
   function addIncrement(color) { if(color==='w') whiteMs+=incrementMs; else blackMs+=incrementMs; }
-  function renderPremoveQueue(){
-    const el=$('premove-queue'); if(!el) return;
-    if(!queuedPremoves.length){el.innerHTML='<span class="empty">No queued moves</span>';return;}
-    el.innerHTML='<strong>Queued premoves</strong><ol>'+queuedPremoves.map((p,i)=>'<li><b>'+ (i+1) +'.</b> '+p.from.toUpperCase()+' → '+p.to.toUpperCase()+'</li>').join('')+'</ol><button type="button" id="clear-premoves">Clear all</button>';
-    const clear=$('clear-premoves'); if(clear) clear.addEventListener('click',()=>{queuedPremoves=[];clearSelection();render();say('All queued premoves cleared.');});
-  }
   function queuePremove(from,to){
     if(!from||!to||from===to) return;
     if(queuedPremoves.length>=8){say('Queue is full (maximum 8 premoves).');return;}
