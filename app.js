@@ -588,7 +588,7 @@
     if (document.querySelector('.workspace')?.style.display==='none') returnToGame();
     if (engine && thinking) engine.postMessage('stop');
     gameMode=$('game-mode')?.value||'ai';
-    thinking=false;
+    thinking=false; premoveMode=false; queuedPremoves=[];
     game.reset(); reviewPosition=null; reviewIndex=-1; clearSelection(); lastMove=null; thinking=false; pendingPromotion=null; queuedPremoves=[]; resetClock();
     $('promotion-modal').hidden=true;
     reviewResults=[]; $('review-output').innerHTML='<span class="empty">Play a game, then choose Review game.</span>';
