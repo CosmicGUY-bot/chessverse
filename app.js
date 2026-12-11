@@ -46,13 +46,27 @@
       osc.start(audioContext.currentTime+start);osc.stop(audioContext.currentTime+start+duration+0.02);
     }catch(e){}
   }
+  function playWoodTap(capture=false, delay=0) {
+    if(!soundEnabled)return;
+    try{
+      const Ctx=window.AudioContext||window.webkitAudioContext;if(!Ctx)return;
+      if(!audioContext)audioContext=new Ctx();if(audioContext.state==='suspended')audioContext.resume();
+      const t=audioContext.currentTime+delay, duration=capture?.105:.065;
+      const buffer=audioContext.createBuffer(1,Math.ceil(audioContext.sampleRate*duration),audioContext.sampleRate), data=buffer.getChannelData(0);
+      for(let i=0;i<data.length;i++) data[i]=(Math.random()*2-1)*Math.pow(1-i/data.length, capture?3.8:5.5);
+      const noise=audioContext.createBufferSource(), filter=audioContext.createBiquadFilter(), gain=audioContext.createGain();
+      noise.buffer=buffer;filter.type='lowpass';filter.frequency.setValueAtTime(capture?780:1250,t);
+      gain.gain.setValueAtTime(capture?.17:.105,t);gain.gain.exponentialRampToValueAtTime(.0001,t+duration);
+      noise.connect(filter);filter.connect(gain);gain.connect(audioContext.destination);noise.start(t);noise.stop(t+duration);
+      const body=audioContext.createOscillator(), bodyGain=audioContext.createGain();body.type='sine';body.frequency.setValueAtTime(capture?125:185,t);body.frequency.exponentialRampToValueAtTime(65,t+.055);
+      bodyGain.gain.setValueAtTime(capture?.12:.075,t);bodyGain.gain.exponentialRampToValueAtTime(.0001,t+.075);body.connect(bodyGain);bodyGain.connect(audioContext.destination);body.start(t);body.stop(t+.08);
+    }catch(e){}
+  }
   function playMoveSound(move) {
     if(!soundEnabled||!move)return;
-    if(move.san&&move.san.includes('#')){playTone(523,0,.12,'triangle',.055);playTone(659,.13,.15,'triangle',.055);playTone(784,.29,.24,'triangle',.06);return;}
-    if(move.san&&move.san.includes('+')){playTone(740,0,.11,'sine',.045);playTone(880,.1,.12,'sine',.04);return;}
-    if(move.flags&&move.flags.includes('k')||move.flags&&move.flags.includes('q')){playTone(460,0,.1,'triangle');playTone(620,.1,.12,'triangle');return;}
-    if(move.captured){playTone(245,0,.09,'triangle',.06);playTone(185,.07,.12,'sine',.04);return;}
-    playTone(410,0,.055,'triangle',.035);playTone(560,.025,.07,'sine',.025);
+    if(move.flags&&(move.flags.includes('k')||move.flags.includes('q'))){playWoodTap(false,0);playWoodTap(false,.09);return;}
+    playWoodTap(!!move.captured);
+    if(move.san&&move.san.includes('+'))playTone(760,.035,.09,'sine',.025);
   }
   function playEndSound(draw=false) {
     if(draw){playTone(440,0,.16,'sine');playTone(370,.17,.24,'sine');}
@@ -64,7 +78,22 @@
     const cols = flipped ? [7,6,5,4,3,2,1,0] : [0,1,2,3,4,5,6,7];
     return { ranks, cols };
   }
+  function ensureEvalBar() {
+    const wrap=boardEl.closest('.board-wrap');
+    if(!wrap || wrap.querySelector('.eval-meter')) return;
+    const meter=document.createElement('div'); meter.className='eval-meter'; meter.setAttribute('aria-label','Position evaluation');
+    meter.innerHTML='<div class="eval-dark"></div><div class="eval-white" id="eval-white-fill"></div><span class="eval-score" id="eval-score">0.0</span>';
+    wrap.appendChild(meter);
+  }
+  function updateEvaluation(cp, mate) {
+    const score=mate!==undefined ? (mate>0?'+M'+Math.abs(mate):'-M'+Math.abs(mate)) : (cp>0?'+':'')+cp.toFixed(1);
+    const whiteShare=mate!==undefined ? (mate>0?100:0) : 50+50*Math.tanh(cp/4);
+    const fill=$('eval-white-fill'), label=$('eval-score');
+    if(fill) fill.style.height=Math.max(2,Math.min(98,whiteShare))+'%';
+    if(label) label.textContent=score;
+  }
   function render() {
+    ensureEvalBar();
     boardEl.innerHTML = '';
     const displayGame = reviewPosition ? new Chess(reviewPosition) : game;
     const displayLastMove = reviewPosition && reviewResults[reviewIndex] ? {from:reviewResults[reviewIndex].uci.slice(0,2),to:reviewResults[reviewIndex].uci.slice(2,4)} : lastMove;
@@ -82,7 +111,8 @@
       if (legal.some(m => m.to === sq)) btn.classList.add(piece ? 'capture' : 'legal');
       if (piece) {
         const span = document.createElement('span');
-        span.textContent = glyph[piece.color][piece.type];
+        const pieceCode=(piece.color==='w'?'w':'b')+piece.type.toUpperCase();
+        span.innerHTML='<img src="https://chessboardjs.com/img/chesspieces/wikipedia/'+pieceCode+'.png" alt="" draggable="false" loading="eager">';
         span.className = 'piece ' + (piece.color === 'w' ? 'piece-white' : 'piece-black');
         if (!reviewPosition && piece.color === 'w' && game.turn() === 'w' && !thinking) span.draggable = true;
         btn.appendChild(span);
@@ -192,6 +222,10 @@
       }, 20000);
       engine.onmessage = e => {
         const line = String(e.data || '');
+        if(line.startsWith('info ') && line.includes(' score ')) {
+          const sm=line.match(/\\bscore\\s+(cp|mate)\\s+(-?\\d+)/);
+          if(sm){let v=Number(sm[2]);if(game.turn()==='b')v=-v;if(sm[1]==='cp')updateEvaluation(v/100);else updateEvaluation(0,v);}
+        }
         if (line.startsWith('CHESSVERSE_ENGINE_LOAD_ERROR:')) {
           window.clearTimeout(loadTimeout);
           engineFailed = true; engineReady = false; thinking = false;
@@ -200,7 +234,7 @@
           render(); return;
         }
         if (line === 'uciok') engine.postMessage('isready');
-        if (line === 'readyok') { window.clearTimeout(loadTimeout); engineReady = true; engineFailed = false; $('ai-status').textContent = 'Stockfish ready'; say('Stockfish 19 Lite engine ready. Make your move.'); render(); }
+        if (line === 'readyok') { window.clearTimeout(loadTimeout); engineReady = true; engineFailed = false; $('ai-status').textContent = 'Stockfish ready'; say('Stockfish 19 Lite engine ready. Make your move.'); render(); engine.postMessage('position fen '+game.fen()); engine.postMessage('go depth 10'); }
         if (line.startsWith('bestmove ')) {
           const uci = line.split(/\s+/)[1];
           if (uci && uci !== '(none)' && thinking) {
@@ -208,7 +242,7 @@
             if (move) { lastMove = move; playMoveSound(move); addIncrement('b'); }
           }
           thinking = false; render();
-          if (game.game_over()) finish(); else { say('Your turn. Stockfish has moved.'); executePremove(); }
+          if (game.game_over()) finish(); else { say('Your turn. Stockfish has moved.'); executePremove(); engine.postMessage('position fen '+game.fen()); engine.postMessage('go depth 10'); }
         }
       };
       engine.onerror = event => { window.clearTimeout(loadTimeout); engineFailed = true; engineReady = false; thinking = false; render(); say('Stockfish worker failed: ' + (event && event.message ? event.message : 'script or WASM could not be loaded.')); };
@@ -219,6 +253,7 @@
     if (game.game_over()) return;
     if (!engine || !engineReady) { say('Stockfish is still loading. Please wait a moment.'); return; }
     thinking = true; render();
+    engine.postMessage('stop');
     engine.postMessage('position fen ' + game.fen());
     const depth = [5,8,11,14,17,20][level()-1];
     engine.postMessage('go depth ' + depth);
