@@ -20,8 +20,11 @@
     <aside class="side-panel">
       <div class="panel-head"><div><p class="eyebrow">GAME SETUP</p><h2>New game</h2></div><span class="status-chip" id="game-state">READY</span></div>
       <label for="level">AI difficulty</label><select id="level"><option value="1">Level 1 · Beginner</option><option value="2">Level 2 · Easy</option><option value="3" selected>Level 3 · Casual</option><option value="4">Level 4 · Intermediate</option><option value="5">Level 5 · Advanced</option><option value="6">Level 6 · Expert</option></select>
+      <label for="time-control">Time control</label><select id="time-control"><option value="3+0">3 min · No increment</option><option value="5+0" selected>5 min · No increment</option><option value="10+0">10 min · No increment</option><option value="3+2">3 min · +2 sec increment</option><option value="5+3">5 min · +3 sec increment</option><option value="10+5">10 min · +5 sec increment</option></select>
+      <div class="clock-row"><div class="clock" id="white-clock">5:00</div><span>YOUR CLOCK</span><div class="clock" id="black-clock">5:00</div></div>
       <div class="button-row"><button class="primary" id="new-game">New game</button><button id="flip-board">Flip</button></div>
-      <div class="button-row"><button id="undo">↶ Undo</button><button id="hint">✦ Hint</button></div>
+      <div class="button-row"><button id="premove-toggle">Premove: Off</button><button id="undo">↶ Undo</button></div>
+      <div class="button-row"><button id="hint">✦ Hint</button><button id="copy-pgn">Copy PGN</button></div>
       <div class="moves-head"><h3>Move history</h3><button class="text-button" id="copy-pgn">Copy PGN</button></div>
       <div id="moves" class="moves"><p class="empty">Moves will appear here.</p></div>
       <div class="note" id="notice" aria-live="polite">Choose a square to make your first move.</div>
