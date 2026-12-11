@@ -394,8 +394,7 @@
     $("review-exit").addEventListener('click',returnToGame);
     out.querySelectorAll("[data-review-index]").forEach(b=>b.addEventListener("click",()=>renderReviewDetail(Number(b.dataset.reviewIndex))));
     renderReviewDetail(0);
-    const analysis=document.querySelector('.analysis');
-    if(analysis)analysis.scrollIntoView({behavior:'smooth',block:'start'});
+    analysis.scrollIntoView({behavior:'smooth',block:'start'});
   }
   async function runReview() {
     if(reviewRunning)return;
