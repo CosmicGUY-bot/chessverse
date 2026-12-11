@@ -16,6 +16,7 @@
   const files = 'abcdefgh';
   const glyph = { w:{k:'♔',q:'♕',r:'♖',b:'♗',n:'♘',p:'♙'}, b:{k:'♚',q:'♛',r:'♜',b:'♝',n:'♞',p:'♟'} };
   let selected = null, legal = [], flipped = false, thinking = false, lastMove = null;
+  let pointerDrag = null, dragGhost = null, suppressBoardClick = false;
   let reviewPosition = null, reviewIndex = -1;
   let engine = null, engineReady = false, pendingPromotion = null, dragFrom = null;
   let premoveMode = false, queuedPremove = null;
@@ -114,7 +115,7 @@
         const pieceCode=(piece.color==='w'?'w':'b')+piece.type.toUpperCase();
         span.innerHTML='<img src="https://chessboardjs.com/img/chesspieces/wikipedia/'+pieceCode+'.png" alt="" draggable="false" loading="eager">';
         span.className = 'piece ' + (piece.color === 'w' ? 'piece-white' : 'piece-black');
-        if (!reviewPosition && piece.color === 'w' && game.turn() === 'w' && !thinking) span.draggable = true;
+        span.draggable = false;
         btn.appendChild(span);
       }
       if ((!flipped && rank === 1) || (flipped && rank === 8)) {
@@ -123,21 +124,12 @@
       if ((flipped && file === 7) || (!flipped && file === 0)) {
         const r = document.createElement('i'); r.className = 'rank-coord'; r.textContent = rank; btn.appendChild(r);
       }
-      btn.addEventListener('click', () => { if (!reviewPosition) onSquare(sq); });
+      btn.addEventListener('click', () => { if (!reviewPosition && !suppressBoardClick) onSquare(sq); });
       btn.addEventListener('dragover', e => { if (dragFrom) e.preventDefault(); });
       btn.addEventListener('drop', e => {
         e.preventDefault();
         if (dragFrom && !reviewPosition) { const from = dragFrom; dragFrom = null; attemptMove(from, sq); }
       });
-      const pieceEl = btn.querySelector('.piece');
-      if (pieceEl) {
-        pieceEl.addEventListener('dragstart', e => {
-          if (piece.color !== 'w' || game.turn() !== 'w' || thinking) { e.preventDefault(); return; }
-          dragFrom = sq; e.dataTransfer.setData('text/plain', sq); e.dataTransfer.effectAllowed = 'move';
-          selected = sq; legal = game.moves({square:sq, verbose:true}); boardEl.querySelectorAll('.square').forEach(el => { if (el.dataset.square === sq) el.classList.add('selected'); });
-        });
-        pieceEl.addEventListener('dragend', () => { dragFrom = null; });
-      }
       boardEl.appendChild(btn);
     }));
     $('turn-status').textContent = reviewPosition ? 'Reviewing move '+(reviewIndex+1) : (game.game_over() ? 'Game finished' : (game.turn() === 'w' ? 'Your turn — White' : 'Black to move'));
@@ -548,6 +540,51 @@
     say(engineReady ? 'New game started. You play White.' : 'New game started. Loading Stockfish…');
     render();
   }
+  // Pointer-based drag: avoids unreliable native HTML5 drag behaviour and supports trackpads/touch.
+  boardEl.addEventListener('pointerdown', e => {
+    if (reviewPosition || thinking || game.turn() !== 'w' || game.game_over() || clockExpired) return;
+    const squareEl=e.target.closest('.square');
+    const pieceEl=e.target.closest('.piece');
+    if(!squareEl || !pieceEl) return;
+    const from=squareEl.dataset.square, piece=game.get(from);
+    if(!piece || piece.color!=='w') return;
+    const rect=pieceEl.getBoundingClientRect();
+    pointerDrag={pointerId:e.pointerId,from,startX:e.clientX,startY:e.clientY,dragging:false,offsetX:rect.width/2,offsetY:rect.height/2};
+    e.preventDefault();
+  });
+  document.addEventListener('pointermove', e => {
+    if(!pointerDrag || e.pointerId!==pointerDrag.pointerId) return;
+    const dx=e.clientX-pointerDrag.startX,dy=e.clientY-pointerDrag.startY;
+    if(!pointerDrag.dragging && Math.hypot(dx,dy)>7){
+      pointerDrag.dragging=true;
+      const source=boardEl.querySelector('[data-square="'+pointerDrag.from+'"] .piece img');
+      if(source){
+        dragGhost=source.cloneNode(true);
+        Object.assign(dragGhost.style,{position:'fixed',left:'0',top:'0',width:source.getBoundingClientRect().width+'px',height:source.getBoundingClientRect().height+'px',pointerEvents:'none',zIndex:'99999',transform:'translate3d('+(e.clientX-pointerDrag.offsetX)+'px,'+(e.clientY-pointerDrag.offsetY)+'px,0)',filter:'drop-shadow(0 5px 7px #0008)'});
+        document.body.appendChild(dragGhost);
+      }
+      const sourceSquare=boardEl.querySelector('[data-square="'+pointerDrag.from+'"]');
+      if(sourceSquare) sourceSquare.classList.add('drag-source');
+      selected=pointerDrag.from;legal=game.moves({square:pointerDrag.from,verbose:true});
+      boardEl.querySelectorAll('.square').forEach(el=>{if(legal.some(m=>m.to===el.dataset.square))el.classList.add('legal');});
+    }
+    if(pointerDrag.dragging && dragGhost) dragGhost.style.transform='translate3d('+(e.clientX-pointerDrag.offsetX)+'px,'+(e.clientY-pointerDrag.offsetY)+'px,0)';
+  },{passive:false});
+  document.addEventListener('pointerup', e => {
+    if(!pointerDrag || e.pointerId!==pointerDrag.pointerId) return;
+    const drag=pointerDrag;pointerDrag=null;
+    if(dragGhost){dragGhost.remove();dragGhost=null;}
+    if(drag.dragging){
+      const under=document.elementFromPoint(e.clientX,e.clientY);
+      const target=under&&under.closest?under.closest('.square'):null;
+      const to=target&&boardEl.contains(target)?target.dataset.square:null;
+      suppressBoardClick=true;window.setTimeout(()=>{suppressBoardClick=false;},350);
+      if(to && to!==drag.from) attemptMove(drag.from,to);
+      else {clearSelection();render();}
+      e.preventDefault();
+    }
+  });
+  document.addEventListener('pointercancel',()=>{pointerDrag=null;if(dragGhost){dragGhost.remove();dragGhost=null;}clearSelection();render();});
   $('new-game').addEventListener('click',newGame);
   if($('sound-toggle')) $('sound-toggle').addEventListener('click',()=>{soundEnabled=!soundEnabled;localStorage.setItem('chessverse-sound',soundEnabled?'on':'off');syncSoundButton();if(soundEnabled)playTone(560,0,.09,'triangle');say(soundEnabled?'Move sounds enabled.':'Move sounds muted.');});
   function syncCustomTimeControls(){const show=$('time-control').value==='custom';$('custom-time-controls').hidden=!show;resetClock();render();say('Time control updated. Start a new game to use it.');}
