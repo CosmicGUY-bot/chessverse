@@ -29,7 +29,7 @@
   const SUPABASE_URL = 'https://ilmsfsdqfbjhvnsdpjht.supabase.co';
   const SUPABASE_KEY = 'sb_publishable_JLl7RqvEu8f7dURZg5r-Kw_WyMNJLPf';
   const sb = window.supabase?.createClient ? window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY) : null;
-  let onlineUser=null, onlineProfile=null, onlineGameId=null, onlineSide=null, onlineChannel=null, onlineBusy=false;
+  let onlineUser=null, onlineProfile=null, onlineGameId=null, onlineSide=null, onlineGameStatus=null, onlineChannel=null, onlineBusy=false;
   const onlinePanel=$('online-panel');
   function onlineSay(message){ if($('online-message')) $('online-message').textContent=message; }
   function syncOnlinePanel(){
@@ -333,7 +333,7 @@
   }
   function attemptMove(from, to) {
     if (gameMode==='ai' && (thinking || game.turn() !== 'w') && premoveMode) { queuePremove(from,to); return; }
-    if ((gameMode==='ai' && (thinking || game.turn() !== 'w')) || (gameMode==='online' && (!onlineGameId || onlineBusy || game.turn()!==(onlineSide==='white'?'w':'b'))) || game.game_over() || clockExpired) return;
+    if ((gameMode==='ai' && (thinking || game.turn() !== 'w')) || (gameMode==='online' && (!onlineGameId || onlineGameStatus!=='active' || onlineBusy || game.turn()!==(onlineSide==='white'?'w':'b'))) || game.game_over() || clockExpired) return;
     const candidates = game.moves({square:from, verbose:true}).filter(m => m.to === to);
     if (!candidates.length) { clearSelection(); render(); return; }
     const promotes = candidates.some(m => m.flags && m.flags.indexOf('p') !== -1);
@@ -708,7 +708,7 @@
   }
   // Pointer-based drag: avoids unreliable native HTML5 drag behaviour and supports trackpads/touch.
   boardEl.addEventListener('pointerdown', e => {
-    if (reviewPosition || (gameMode==='ai' && (!premoveMode) && (thinking || game.turn() !== 'w')) || (gameMode==='online' && (!onlineGameId || onlineBusy || game.turn()!==(onlineSide==='white'?'w':'b'))) || game.game_over() || clockExpired) return;
+    if (reviewPosition || (gameMode==='ai' && (!premoveMode) && (thinking || game.turn() !== 'w')) || (gameMode==='online' && (!onlineGameId || onlineGameStatus!=='active' || onlineBusy || game.turn()!==(onlineSide==='white'?'w':'b'))) || game.game_over() || clockExpired) return;
     const squareEl=e.target.closest('.square');
     const pieceEl=e.target.closest('.piece');
     if(!squareEl || !pieceEl) return;
