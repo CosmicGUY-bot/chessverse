@@ -333,9 +333,17 @@
     const line=document.createElementNS(layer.namespaceURI,'line');
     ['x1','y1','x2','y2'].forEach((k,i)=>line.setAttribute(k,[a.x,a.y,b.x,b.y][i]));
     line.setAttribute('stroke','#f5c84c'); line.setAttribute('stroke-width','.12'); line.setAttribute('stroke-linecap','round'); line.setAttribute('marker-end','url(#review-arrowhead)');
+    layer.appendChild(line);
+    if(item.bestUci && item.bestUci!=='(none)' && item.bestUci.length>=4){
+      const ba=pos(item.bestUci.slice(0,2)),bb=pos(item.bestUci.slice(2,4));
+      const bestLine=document.createElementNS(layer.namespaceURI,'line');
+      ['x1','y1','x2','y2'].forEach((k,i)=>bestLine.setAttribute(k,[ba.x,ba.y,bb.x,bb.y][i]));
+      bestLine.setAttribute('stroke','#54d6c5');bestLine.setAttribute('stroke-width','.075');bestLine.setAttribute('stroke-dasharray','.16 .13');bestLine.setAttribute('stroke-linecap','round');
+      layer.appendChild(bestLine);
+    }
     const defs=document.createElementNS(layer.namespaceURI,'defs'),marker=document.createElementNS(layer.namespaceURI,'marker');
     marker.setAttribute('id','review-arrowhead'); marker.setAttribute('markerWidth','5'); marker.setAttribute('markerHeight','5'); marker.setAttribute('refX','4'); marker.setAttribute('refY','2.5'); marker.setAttribute('orient','auto');
-    const head=document.createElementNS(layer.namespaceURI,'path');head.setAttribute('d','M0,0 L5,2.5 L0,5 z');head.setAttribute('fill','#f5c84c');marker.appendChild(head);defs.appendChild(marker);layer.appendChild(defs);layer.appendChild(line);boardEl.appendChild(layer);
+    const head=document.createElementNS(layer.namespaceURI,'path');head.setAttribute('d','M0,0 L5,2.5 L0,5 z');head.setAttribute('fill','#f5c84c');marker.appendChild(head);defs.appendChild(marker);layer.appendChild(defs);boardEl.appendChild(layer);
   }
   function renderReview() {
     const out=$("review-output");
@@ -394,9 +402,23 @@
         const movedPiece=fen.split(" ")[0]; // Material-sacrifice heuristic: immediate legal capture of the moved piece.
         const targetPiece=after.get(mv.to);
         const captureThreat=!!targetPiece&&pieceValue[targetPiece.type]>=3&&after.moves({verbose:true}).some(x=>x.to===mv.to&&x.captured);
-        const sacrifice=captureThreat && mv.piece!=='p' && bestScore>=150 && loss<=25;
         const opponentCapture=after.moves({verbose:true}).find(x=>x.to===mv.to&&x.captured);
         const threatenedBy=opponentCapture?({p:'pawn',n:'knight',b:'bishop',r:'rook',q:'queen',k:'king'})[after.get(opponentCapture.from)?.type]||'piece':'';
+        let sacrifice=false;
+        if(opponentCapture && mv.piece!=='p' && pieceValue[mv.piece]>=3 && loss<=25){
+          const reply=await engineSearch(reviewWorker,after.fen(),Math.min(depth,14));
+          const replyUci=reply.bestmove||'';
+          if(replyUci.slice(2,4)===mv.to){
+            const accepted=new Chess(after.fen());
+            const acceptedMove=accepted.move({from:replyUci.slice(0,2),to:replyUci.slice(2,4),promotion:replyUci[4]||'q'});
+            if(acceptedMove){
+              const acceptedEval=await engineSearch(reviewWorker,accepted.fen(),Math.min(depth,14));
+              const acceptedInfo=acceptedEval.info[1]||Object.values(acceptedEval.info).sort((a,b)=>b.depth-a.depth)[0];
+              const acceptedScore=scoreNumber(acceptedInfo);
+              sacrifice=acceptedScore!==null&&acceptedScore>=150;
+            }
+          }
+        }
         const book=isBookMove(prefix,uci);
         const classification=moveClass(loss,legalCount,sacrifice,book);
         const pv=bestInfo?.pv||"";
