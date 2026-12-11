@@ -1,6 +1,6 @@
 // ChessVerse Stockfish 19.0.1 lite single-threaded loader.
-// The JS glue and WASM binary must use their exact matching filenames.
-const STOCKFISH_BASE = 'https://cdn.jsdelivr.net/npm/stockfish@19.0.1/bin/';
+// Load only the two small Lite engine files from the versioned GitHub CDN path.
+const STOCKFISH_BASE = 'https://cdn.jsdelivr.net/gh/nmrugg/stockfish.js@v19.0.1/bin/';
 self.Module = self.Module || {};
 self.Module.locateFile = function (file) {
   if (String(file).toLowerCase().endsWith('.wasm')) {
