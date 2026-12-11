@@ -224,3 +224,6 @@ button{background:#303030;border-color:#4a4a4a}
 .board,.square{touch-action:none;user-select:none;-webkit-user-select:none}
 .piece img{display:block;width:100%;height:100%;object-fit:contain;pointer-events:none;-webkit-user-drag:none}
 .square.drag-source .piece{opacity:.22}
+
+/* Clear, numbered premove queue markers */
+.premove-queue{margin:9px 0 4px;padding:10px 12px;background:#101a16;border:1px solid #496553;border-radius:9px;font-size:11px;color:#dce9df;min-height:38px}.premove-queue>strong{display:block;color:var(--mint);font-size:11px;margin-bottom:5px}.premove-queue ol{margin:0 0 7px;padding-left:22px;display:flex;flex-wrap:wrap;gap:5px 18px}.premove-queue li{font-variant-numeric:tabular-nums}.premove-queue button{padding:5px 9px;font-size:10px;background:#472c2c;border-color:#805050}.square.premove-square{box-shadow:inset 0 0 0 3px #31b6a1}.premove-badge{position:absolute;z-index:5;right:2px;top:2px;padding:2px 4px;border-radius:4px;background:#153e38;color:#fff;font:700 8px/1.2 'DM Sans',sans-serif;letter-spacing:.2px;pointer-events:none;box-shadow:0 1px 4px #0006}.premove-badge.premove-to{background:#8a5a16;color:#fff}
