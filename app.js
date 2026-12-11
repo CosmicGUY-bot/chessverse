@@ -139,7 +139,7 @@
   }
   function initEngine() {
     try {
-      engine = new Worker('./stockfish-worker.js?v=sf1901-unpkg1');
+      engine = new Worker('./stockfish-worker.js?v=sf1901-wasmurl1#' + encodeURIComponent('https://unpkg.com/stockfish@19.0.1/bin/stockfish-19-lite-single.wasm'));
       engineReady = false;
       engineFailed = false;
       $('ai-status').textContent = 'Loading Stockfish…';
