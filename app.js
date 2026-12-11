@@ -189,11 +189,179 @@
     const msg = game.in_checkmate() ? (game.turn()==='w' ? 'Checkmate — Stockfish wins.' : 'Checkmate — you win!') : game.in_draw() ? 'Draw game.' : 'Game over.';
     say(msg); $('ai-status').textContent = 'Game complete'; render();
   }
+
+  let reviewWorker = null, reviewResults = [], reviewRunning = false;
+  const bookLines = [
+    "e2e4 e7e5 g1f3 b8c6 f1b5","e2e4 e7e5 g1f3 b8c6 f1c4","e2e4 e7e5 f1c4 g8f6",
+    "e2e4 c7c5","e2e4 e7e6","e2e4 c7c6","e2e4 d7d5","e2e4 d7d6",
+    "d2d4 d7d5 c2c4","d2d4 g8f6 c2c4 e7e6","d2d4 g8f6 c2c4 g7g6",
+    "c2c4 e7e5","g1f3 d7d5","d2d4 d7d5 c1f4","e2e4 e7e5 g1f3 g8f6"
+  ].map(x=>x.split(" "));
+  const pieceValue = {p:1,n:3,b:3,r:5,q:9,k:0};
+  function isBookMove(prefix, uci) {
+    return bookLines.some(line=>line.length>prefix.length && line.slice(0,prefix.length).every((m,i)=>m===prefix[i]) && line[prefix.length]===uci);
+  }
+  function scoreNumber(info) {
+    if (!info) return null;
+    return info.type==="mate" ? (info.value>0 ? 1000-info.value : -1000-info.value) : info.value/100;
+  }
+  function parseEngineInfo(line, target) {
+    if (!line.startsWith("info ") || !line.includes(" score ")) return;
+    const depth=(line.match(/\bdepth\s+(\d+)/)||[])[1];
+    const multipv=Number((line.match(/\bmultipv\s+(\d+)/)||[])[1]||1);
+    const score=line.match(/\bscore\s+(cp|mate)\s+(-?\d+)/);
+    const pv=(line.match(/\bpv\s+(.+)$/)||[])[1]||"";
+    if (!score) return;
+    const d=Number(depth||0), prior=target[multipv];
+    if (!prior || d>=prior.depth) target[multipv]={depth:d,type:score[1],value:Number(score[2]),pv};
+  }
+  function engineSearch(worker, fen, depth, searchMove) {
+    return new Promise((resolve,reject)=>{
+      const info={}; let settled=false;
+      const timeout=window.setTimeout(()=>{if(!settled){settled=true;worker.onmessage=null;reject(new Error("Engine search timed out."));}},90000);
+      worker.onmessage=e=>{
+        const line=String(e.data||"");
+        if(line.startsWith("CHESSVERSE_ENGINE_LOAD_ERROR:")){if(!settled){settled=true;clearTimeout(timeout);reject(new Error(line));}return;}
+        if(line.startsWith("info ")) parseEngineInfo(line,info);
+        if(line.startsWith("bestmove ")){
+          if(settled)return; settled=true;clearTimeout(timeout);worker.onmessage=null;
+          resolve({bestmove:line.split(/\s+/)[1],info});
+        }
+      };
+      worker.postMessage("position fen "+fen);
+      worker.postMessage("go depth "+depth+(searchMove?" searchmoves "+searchMove:""));
+    });
+  }
+  function pvSan(fen,pv) {
+    if(!pv)return "—";
+    const g=new Chess(fen), out=[];
+    for(const u of pv.split(/\s+/).slice(0,8)){
+      if(!/^[a-h][1-8][a-h][1-8][qrbn]?$/.test(u))break;
+      const m=g.move({from:u.slice(0,2),to:u.slice(2,4),promotion:u[4]||"q"});
+      if(!m)break; out.push(m.san);
+    }
+    return out.join(" ");
+  }
+  function escapeHtml(s) {
+    return String(s).replace(/[&<>"']/g,ch=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[ch]));
+  }
+  function moveClass(loss, legalCount, sacrifice, book) {
+    if(book)return "Book";
+    if(sacrifice && loss<=18)return "Brilliant";
+    if(legalCount===1 && loss<=25)return "Great";
+    if(loss<=10)return "Best";
+    if(loss<=25)return "Excellent";
+    if(loss<=50)return "Good";
+    if(loss<=100)return "Inaccuracy";
+    if(loss<=200)return "Mistake";
+    return "Blunder";
+  }
+  function moveExplanation(item) {
+    if(item.classification==="Book")return "This move matches a recognised opening-book line in ChessVerse's small built-in opening reference.";
+    if(item.classification==="Brilliant")return "A strong engine-approved move that appears to leave a valuable piece capturable while keeping the evaluation almost unchanged. Brilliant is a heuristic label, not an official Chess.com rating.";
+    if(item.classification==="Great")return "This was the only legal move in the position and it preserves the evaluation.";
+    if(item.loss<=10)return "This move keeps almost all of the engine's evaluation. It is essentially the top choice at the selected analysis depth.";
+    if(item.loss<=25)return "A very accurate move. The engine's top choice was "+item.bestSan+", but your move gives up only about "+item.loss.toFixed(2)+" pawns of evaluation.";
+    if(item.loss<=50)return "A good practical move, though "+item.bestSan+" was more precise. The estimated evaluation loss is "+item.loss.toFixed(2)+" pawns.";
+    if(item.loss<=100)return "An inaccuracy: "+item.bestSan+" was stronger. This move gives the opponent a noticeably better position.";
+    if(item.loss<=200)return "A mistake: "+item.bestSan+" was the best continuation. The move loses about "+item.loss.toFixed(2)+" pawns of evaluation.";
+    return "A blunder: the engine finds a much stronger move, "+item.bestSan+". This move changes the evaluation by about "+item.loss.toFixed(2)+" pawns.";
+  }
+  function renderReviewDetail(index) {
+    const item=reviewResults[index], box=$("review-detail");
+    if(!item||!box)return;
+    box.innerHTML='<div class="detail-top"><span class="move-badge '+item.classification.toLowerCase()+'">'+escapeHtml(item.classification)+'</span><b>'+escapeHtml(item.moveNumber)+'. '+escapeHtml(item.san)+'</b><span class="detail-eval">Loss '+item.loss.toFixed(2)+'</span></div>'+
+      '<p>'+escapeHtml(moveExplanation(item))+'</p>'+
+      '<div class="detail-grid"><div><small>Best move</small><strong>'+escapeHtml(item.bestSan)+'</strong></div><div><small>Played move</small><strong>'+escapeHtml(item.san)+'</strong></div><div><small>Best eval</small><strong>'+escapeHtml(item.bestEvalText)+'</strong></div><div><small>After move</small><strong>'+escapeHtml(item.playedEvalText)+'</strong></div></div>'+
+      '<div class="pv-box"><small>ENGINE PRINCIPAL VARIATION</small><strong>'+escapeHtml(item.pvSan||"No line available")+'</strong></div>';
+  }
+  function renderReview() {
+    const out=$("review-output");
+    if(!reviewResults.length){out.innerHTML='<span class="empty">No moves to analyse yet.</span>';return;}
+    const order=["Brilliant","Great","Best","Excellent","Good","Book","Inaccuracy","Mistake","Blunder"];
+    const counts={};order.forEach(x=>counts[x]=0);reviewResults.forEach(x=>counts[x.classification]=(counts[x.classification]||0)+1);
+    const average=reviewResults.reduce((s,x)=>s+x.loss,0)/reviewResults.length;
+    out.innerHTML='<div class="review-summary"><div><small>Moves analysed</small><strong>'+reviewResults.length+'</strong></div><div><small>Avg. eval loss</small><strong>'+average.toFixed(2)+'</strong></div><div><small>Best moves</small><strong>'+((counts.Best||0)+(counts.Brilliant||0)+(counts.Great||0))+'</strong></div></div>'+
+      '<div class="review-counts">'+order.filter(x=>counts[x]).map(x=>'<span class="count-chip '+x.toLowerCase()+'">'+x+' <b>'+counts[x]+'</b></span>').join("")+'</div>'+
+      '<div class="review-layout"><div class="review-moves"><h3>Move-by-move review</h3><div class="review-move-list">'+reviewResults.map((x,i)=>'<button class="review-move '+x.classification.toLowerCase()+'" data-review-index="'+i+'"><span>'+escapeHtml(x.moveNumber)+'. '+escapeHtml(x.san)+'</span><b>'+escapeHtml(x.classification)+'</b></button>').join("")+'</div></div><div id="review-detail" class="review-detail"></div></div>'+
+      '<p class="analysis-footnote">Engine labels are ChessVerse estimates based on centipawn loss at the chosen depth. Brilliant and Book use limited local heuristics; they are not official Chess.com labels or a complete opening database.</p>';
+    out.querySelectorAll("[data-review-index]").forEach(b=>b.addEventListener("click",()=>renderReviewDetail(Number(b.dataset.reviewIndex))));
+    renderReviewDetail(0);
+  }
+  async function runReview() {
+    if(reviewRunning)return;
+    const moves=game.history({verbose:true});
+    if(!moves.length){$("review-output").innerHTML='<span class="empty">Play a game before analysing it.</span>';return;}
+    if(!window.Worker){say("This browser does not support Web Workers.");return;}
+    reviewRunning=true;reviewResults=[];$("review").disabled=true;$("review").textContent="Analysing…";
+    $("review-output").innerHTML='<div class="analysis-progress"><b>Preparing Stockfish analysis…</b><div class="progress-track"><span id="review-progress-bar"></span></div><small id="review-progress-text">Starting engine</small></div>';
+    const depth=Number($("analysis-depth").value||12);
+    const replay=new Chess();
+    const prefix=[];
+    try{
+      reviewWorker=new Worker("./stockfish-worker.js?v=sf1901-wasmurl1#"+encodeURIComponent("https://unpkg.com/stockfish@19.0.1/bin/stockfish-19-lite-single.wasm"));
+      await new Promise((resolve,reject)=>{
+        const timeout=window.setTimeout(()=>reject(new Error("Stockfish analysis engine timed out while starting.")),30000);
+        reviewWorker.onmessage=e=>{
+          const line=String(e.data||"");
+          if(line==="uciok")reviewWorker.postMessage("isready");
+          if(line==="readyok"){clearTimeout(timeout);reviewWorker.postMessage("setoption name MultiPV value 3");resolve();}
+          if(line.startsWith("CHESSVERSE_ENGINE_LOAD_ERROR:")){clearTimeout(timeout);reject(new Error(line));}
+        };
+        reviewWorker.onerror=()=>{clearTimeout(timeout);reject(new Error("Could not start the analysis worker."));};
+        reviewWorker.postMessage("uci");
+      });
+      for(let i=0;i<moves.length;i++){
+        const mv=moves[i],fen=replay.fen(),uci=mv.from+mv.to+(mv.promotion||"");
+        const progress=Math.round((i/moves.length)*100);
+        const bar=$("review-progress-bar"),label=$("review-progress-text");
+        if(bar)bar.style.width=progress+"%";
+        if(label)label.textContent="Analysing move "+(i+1)+" of "+moves.length+" · depth "+depth;
+        const best=await engineSearch(reviewWorker,fen,depth);
+        const bestInfo=best.info[1]||Object.values(best.info).sort((a,b)=>b.depth-a.depth)[0];
+        const bestScore=scoreNumber(bestInfo);
+        const played=await engineSearch(reviewWorker,fen,depth,uci);
+        const playedInfo=played.info[1]||Object.values(played.info).sort((a,b)=>b.depth-a.depth)[0];
+        const playedScore=scoreNumber(playedInfo);
+        const loss=bestScore===null||playedScore===null?0:Math.max(0,bestScore-playedScore);
+        const bestUci=best.bestmove||"";
+        const bestGame=new Chess(fen);
+        const bestMove=bestUci&&bestUci!=="(none)"?bestGame.move({from:bestUci.slice(0,2),to:bestUci.slice(2,4),promotion:bestUci[4]||"q"}):null;
+        const legalCount=replay.moves().length;
+        const after=new Chess(fen);after.move({from:mv.from,to:mv.to,promotion:mv.promotion||"q"});
+        const movedPiece=fen.split(" ")[0]; // Material-sacrifice heuristic: immediate legal capture of the moved piece.
+        const targetPiece=after.get(mv.to);
+        const sacrifice=!!targetPiece&&pieceValue[targetPiece.type]>=3&&after.moves({verbose:true}).some(x=>x.to===mv.to&&x.captured);
+        const book=isBookMove(prefix,uci);
+        const classification=moveClass(loss,legalCount,sacrifice,book);
+        const pv=bestInfo?.pv||"";
+        reviewResults.push({
+          moveNumber:(Math.floor(i/2)+1)+(mv.color==="b"?"…":""),
+          san:mv.san, color:mv.color, uci, bestUci, bestSan:bestMove?bestMove.san:"Unavailable",
+          loss,classification,pvSan:pvSan(fen,pv),
+          bestEvalText:bestInfo?(bestInfo.type==="mate"?"Mate "+bestInfo.value:(bestScore>=0?"+":"")+bestScore.toFixed(2)):"—",
+          playedEvalText:playedInfo?(playedInfo.type==="mate"?"Mate "+playedInfo.value:(playedScore>=0?"+":"")+playedScore.toFixed(2)):"—"
+        });
+        replay.move({from:mv.from,to:mv.to,promotion:mv.promotion||"q"});
+        prefix.push(uci);
+      }
+      const bar=$("review-progress-bar"),label=$("review-progress-text");
+      if(bar)bar.style.width="100%";if(label)label.textContent="Analysis complete.";
+      renderReview();say("Game analysis complete. Select any move to see its explanation.");
+    }catch(err){
+      $("review-output").innerHTML='<p class="analysis-error">'+escapeHtml(err.message||"Analysis failed.")+'</p><p class="empty">Check that Stockfish is available, then try Review game again.</p>';
+      say("Game analysis could not finish: "+(err.message||"Unknown error."));
+    }finally{
+      if(reviewWorker){reviewWorker.terminate();reviewWorker=null;}
+      reviewRunning=false;$("review").disabled=false;$("review").textContent="Review game";
+    }
+  }
+
   function newGame() {
     if (engine && thinking) engine.postMessage('stop');
     game.reset(); clearSelection(); lastMove=null; thinking=false; pendingPromotion=null; queuedPremove=null; resetClock();
     $('promotion-modal').hidden=true;
-    $('review-output').innerHTML='<span class="empty">Play a game, then choose Review game.</span>';
+    reviewResults=[]; $('review-output').innerHTML='<span class="empty">Play a game, then choose Review game.</span>';
     say(engineReady ? 'New game started. You play White.' : 'New game started. Loading Stockfish…');
     render();
   }
@@ -227,9 +395,7 @@
     engine.postMessage('position fen '+game.fen()); engine.postMessage('go depth '+Math.max(8, [3,5,7,9,11,13][level()-1]));
   });
   $('copy-pgn').addEventListener('click',async()=>{try{await navigator.clipboard.writeText(game.pgn());say('PGN copied.');}catch(e){say('Clipboard unavailable in this browser.');}});
-  $('review').addEventListener('click',()=>{
-    const h=game.history(); $('review-output').innerHTML=h.length?h.map((m,i)=>'<span class="review-item">'+(Math.floor(i/2)+1)+(i%2? '… ':' . ')+m+'</span>').join(''):'<span class="empty">No moves to review yet.</span>';
-  });
+  $('review').addEventListener('click',runReview);
   $('level').addEventListener('change',()=>{ $('ai-level-label').textContent='Level '+level(); say('Stockfish search depth updated for the next move.'); });
   $('cancel-promotion').addEventListener('click',()=>{pendingPromotion=null;$('promotion-modal').hidden=true;clearSelection();render();});
   $('ai-level-label').textContent='Level '+level();
