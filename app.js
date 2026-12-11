@@ -7,6 +7,12 @@
   }
 
   const game = new Chess();
+  if (!document.getElementById('promotion-modal')) {
+    const modal = document.createElement('div');
+    modal.className = 'promotion-modal'; modal.id = 'promotion-modal'; modal.hidden = true;
+    modal.innerHTML = '<div class="promotion-card"><h2>Choose your promotion</h2><p>Your pawn reached the final rank. Which piece would you like?</p><div class="promotion-options" id="promotion-options"></div><button class="cancel-promotion" id="cancel-promotion">Cancel</button></div>';
+    document.body.appendChild(modal);
+  }
   const files = 'abcdefgh';
   const glyph = { w:{k:'♔',q:'♕',r:'♖',b:'♗',n:'♘',p:'♙'}, b:{k:'♚',q:'♛',r:'♜',b:'♝',n:'♞',p:'♟'} };
   let selected = null, legal = [], flipped = false, thinking = false, lastMove = null;
@@ -58,7 +64,7 @@
         pieceEl.addEventListener('dragstart', e => {
           if (piece.color !== 'w' || game.turn() !== 'w' || thinking) { e.preventDefault(); return; }
           dragFrom = sq; e.dataTransfer.setData('text/plain', sq); e.dataTransfer.effectAllowed = 'move';
-          selected = sq; legal = game.moves({square:sq, verbose:true}); render();
+          selected = sq; legal = game.moves({square:sq, verbose:true}); boardEl.querySelectorAll('.square').forEach(el => { if (el.dataset.square === sq) el.classList.add('selected'); });
         });
         pieceEl.addEventListener('dragend', () => { dragFrom = null; });
       }
