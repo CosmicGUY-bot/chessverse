@@ -1,13 +1,31 @@
 // Stockfish.js v19 lite single-threaded worker.
-// The matching WASM asset is resolved from the same pinned npm package.
-const STOCKFISH_BASE = 'https://cdn.jsdelivr.net/npm/stockfish@19.0.1/bin/';
-self.Module = {
-  locateFile: function (file) {
-    return STOCKFISH_BASE + file;
+// Try multiple official distribution hosts so one CDN/network failure does not disable the engine.
+const STOCKFISH_BASES = [
+  'https://github.com/nmrugg/stockfish.js/releases/download/v19.0.1/',
+  'https://cdn.jsdelivr.net/npm/stockfish@19.0.1/bin/',
+  'https://unpkg.com/stockfish@19.0.1/bin/'
+];
+let loaded = false;
+let lastError = null;
+
+for (const base of STOCKFISH_BASES) {
+  try {
+    self.Module = {
+      locateFile: function (file) {
+        return base + file;
+      }
+    };
+    importScripts(base + 'stockfish-19-lite-single.js');
+    loaded = true;
+    break;
+  } catch (error) {
+    lastError = error;
   }
-};
-try {
-  importScripts(STOCKFISH_BASE + 'stockfish-19-lite-single.js');
-} catch (error) {
-  self.postMessage('CHESSVERSE_ENGINE_LOAD_ERROR: ' + (error && error.message ? error.message : String(error)));
+}
+
+if (!loaded) {
+  self.postMessage(
+    'CHESSVERSE_ENGINE_LOAD_ERROR: Could not load Stockfish from the available hosts. ' +
+    (lastError && lastError.message ? lastError.message : String(lastError))
+  );
 }
