@@ -321,14 +321,14 @@
   }
   function moveClass(loss, legalCount, sacrifice, book, bestScore) {
     if(book)return "Book";
-    if(sacrifice && loss<=18)return "Brilliant";
-    if(legalCount===1 && loss<=25)return "Great";
-    if(loss<=10)return "Best";
-    if(loss<=25)return "Excellent";
-    if(loss<=50)return "Good";
-    if(bestScore>=2.5 && loss>=100)return "Miss";
-    if(loss<=100)return "Inaccuracy";
-    if(loss<=200)return "Mistake";
+    if(sacrifice && loss<=0.18)return "Brilliant";
+    if(legalCount===1 && loss<=0.25)return "Great";
+    if(loss<=0.10)return "Best";
+    if(loss<=0.25)return "Excellent";
+    if(loss<=0.50)return "Good";
+    if(bestScore>=2.5 && loss>=1.00)return "Miss";
+    if(loss<=1.00)return "Inaccuracy";
+    if(loss<=2.00)return "Mistake";
     return "Blunder";
   }
   function moveAccuracy(loss) { return Math.max(0,Math.min(100,100*Math.exp(-Math.max(0,loss)/1.65))); }
@@ -498,7 +498,7 @@
         const controlsCenter=['d4','e4','d5','e5'].includes(mv.to);
         const castles=!!(mv.flags&&(mv.flags.includes('k')||mv.flags.includes('q')));
         let sacrifice=false;
-        if(opponentCapture && mv.piece!=='p' && pieceValue[mv.piece]>=3 && loss<=25){
+        if(opponentCapture && mv.piece!=='p' && pieceValue[mv.piece]>=3 && loss<=0.25){
           const reply=await engineSearch(reviewWorker,after.fen(),Math.min(depth,14));
           const replyUci=reply.bestmove||'';
           if(replyUci.slice(2,4)===mv.to){
@@ -508,7 +508,7 @@
               const acceptedEval=await engineSearch(reviewWorker,accepted.fen(),Math.min(depth,14));
               const acceptedInfo=acceptedEval.info[1]||Object.values(acceptedEval.info).sort((a,b)=>b.depth-a.depth)[0];
               const acceptedScore=scoreNumber(acceptedInfo);
-              sacrifice=acceptedScore!==null&&acceptedScore>=150;
+              sacrifice=acceptedScore!==null&&acceptedScore>=1.5;
             }
           }
         }
