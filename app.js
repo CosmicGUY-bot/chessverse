@@ -301,6 +301,10 @@
     else bits.push(item.pieceName+' moves from '+item.from+' to '+item.to+'.');
     if(item.check) bits.push(item.mate?'This is checkmate: the opposing king has no legal escape.':'This gives check, so the opponent must answer the king threat.');
     if(item.promotion) bits.push('The pawn promotes to a '+item.promotion+'.');
+    if(item.attacks && item.attacks.length) bits.push('From '+item.to+', this piece also attacks the '+item.attacks.join(' and ')+', giving the opponent another piece to worry about.');
+    if(item.developsMinor) bits.push('This develops a minor piece from its starting square, helping bring another piece into the game.');
+    if(item.controlsCenter) bits.push('The move occupies a central square, helping influence important central routes and squares.');
+    if(item.castles) bits.push('Castling moves the king toward safety and brings a rook into play.');
     if(item.threatenedBy) bits.push('Caution: the moved piece on '+item.to+' can be captured by the opponent’s '+item.threatenedBy+' in the resulting position.');
     if(item.classification==='Brilliant') bits.push('This is marked as a possible sacrifice. Treat the label as an engine estimate, not a guarantee.');
     else if(item.loss>100) bits.push('This move gives up a significant amount of the position’s advantage. The stronger engine choice was '+item.bestSan+'.');
@@ -327,6 +331,7 @@
     const item=reviewResults[index], box=$("review-detail");
     if(!item||!box)return;
     reviewIndex=index; reviewPosition=item.afterFen; render();
+    document.querySelectorAll("[data-review-index]").forEach(el=>el.classList.toggle("active",Number(el.dataset.reviewIndex)===index));
     const tone = item.classification==='Brilliant'?'✨':(['Best','Great','Excellent'].includes(item.classification)?'⭐':(['Mistake','Blunder'].includes(item.classification)?'⚠️':'💡'));
     box.innerHTML=
       '<div class="coach-card"><div class="coach-avatar">♟</div><div class="coach-copy"><div class="coach-heading"><b>ChessVerse Coach</b><span class="move-badge '+item.classification.toLowerCase()+'">'+tone+' '+escapeHtml(item.classification)+'</span></div><p>'+escapeHtml(moveExplanation(item))+'</p><small>Move '+(index+1)+' of '+reviewResults.length+' · Eval loss '+item.loss.toFixed(2)+'</small></div></div>'+
@@ -438,6 +443,15 @@
         const captureThreat=!!targetPiece&&pieceValue[targetPiece.type]>=3&&after.moves({verbose:true}).some(x=>x.to===mv.to&&x.captured);
         const opponentCapture=after.moves({verbose:true}).find(x=>x.to===mv.to&&x.captured);
         const threatenedBy=opponentCapture?({p:'pawn',n:'knight',b:'bishop',r:'rook',q:'queen',k:'king'})[after.get(opponentCapture.from)?.type]||'piece':'';
+        const moverFen=after.fen().split(' ');moverFen[1]=mv.color;
+        const moverPosition=new Chess(moverFen.join(' '));
+        const attacks=moverPosition.moves({square:mv.to,verbose:true}).filter(x=>x.captured).map(x=>{
+          const target=after.get(x.to);
+          return (target?({p:'pawn',n:'knight',b:'bishop',r:'rook',q:'queen',k:'king'})[target.type]:'piece')+' on '+x.to;
+        });
+        const developsMinor=(mv.piece==='n'||mv.piece==='b')&&((mv.color==='w'&&['1'].includes(mv.from[1]))||(mv.color==='b'&&['8'].includes(mv.from[1])));
+        const controlsCenter=['d4','e4','d5','e5'].includes(mv.to);
+        const castles=!!(mv.flags&&(mv.flags.includes('k')||mv.flags.includes('q')));
         let sacrifice=false;
         if(opponentCapture && mv.piece!=='p' && pieceValue[mv.piece]>=3 && loss<=25){
           const reply=await engineSearch(reviewWorker,after.fen(),Math.min(depth,14));
@@ -459,7 +473,7 @@
         reviewResults.push({
           moveNumber:(Math.floor(i/2)+1)+(mv.color==="b"?"…":""),
           san:mv.san, color:mv.color, uci, bestUci, bestSan:bestMove?bestMove.san:"Unavailable",
-          beforeFen:fen, afterFen:after.fen(), from:mv.from, to:mv.to, threatenedBy, pieceName:({p:'Pawn',n:'Knight',b:'Bishop',r:'Rook',q:'Queen',k:'King'})[mv.piece], captured:mv.captured||'', capturedName:mv.captured?({p:'pawn',n:'knight',b:'bishop',r:'rook',q:'queen',k:'king'})[mv.captured]:'', check:!!mv.san.match(/[+#]/), mate:mv.san.includes('#'), promotion:mv.promotion||'',
+          beforeFen:fen, afterFen:after.fen(), from:mv.from, to:mv.to, threatenedBy, attacks, developsMinor, controlsCenter, castles, pieceName:({p:'Pawn',n:'Knight',b:'Bishop',r:'Rook',q:'Queen',k:'King'})[mv.piece], captured:mv.captured||'', capturedName:mv.captured?({p:'pawn',n:'knight',b:'bishop',r:'rook',q:'queen',k:'king'})[mv.captured]:'', check:!!mv.san.match(/[+#]/), mate:mv.san.includes('#'), promotion:mv.promotion||'',
           loss,classification,pvSan:pvSan(fen,pv),
           candidates:Object.keys(best.info).sort((a,b)=>Number(a)-Number(b)).map(k=>{const x=best.info[k],n=scoreNumber(x);return {san:pvSan(fen,x.pv),score:x.type==="mate"?"Mate "+x.value:(n>=0?"+":"")+n.toFixed(2)};}),
           bestEvalText:bestInfo?(bestInfo.type==="mate"?"Mate "+bestInfo.value:(bestScore>=0?"+":"")+bestScore.toFixed(2)):"—",
