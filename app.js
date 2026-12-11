@@ -1,73 +1,193 @@
 (() => {
-  const boardEl=document.getElementById('board');
-  if(!boardEl || typeof Chess==='undefined'){if(boardEl) boardEl.innerHTML='<p>Chess library could not load. Check your connection and refresh.</p>';return;}
-  const game=new Chess();
-  const pieces={w:{k:'♔',q:'♕',r:'♖',b:'♗',n:'♘',p:'♙'},b:{k:'♚',q:'♛',r:'♜',b:'♝',n:'♞',p:'♟'}};
-  let selected=null, legal=[], flipped=false, thinking=false, lastMove=null, history=[];
-  const $=id=>document.getElementById(id);
-  const level=() => Number($('level').value);
-  const say=t=>$('notice').textContent=t;
-  const files='abcdefgh';
-  function render(){
-    boardEl.innerHTML='';
-    const ranks=flipped?[1,2,3,4,5,6,7,8]:[8,7,6,5,4,3,2,1];
-    const cols=flipped?[7,6,5,4,3,2,1,0]:[0,1,2,3,4,5,6,7];
-    ranks.forEach(rank=>cols.forEach(file=>{
-      const sq=files[file]+rank,p=game.get(sq),btn=document.createElement('button');
-      btn.type='button';btn.className='square '+(((file+rank)%2===0)?'light':'dark');
-      btn.setAttribute('role','gridcell');btn.setAttribute('aria-label',sq+(p?' '+(p.color==='w'?'white ':'black ')+p.type:' empty'));
-      if(selected===sq)btn.classList.add('selected');
-      if(lastMove&&(lastMove.from===sq||lastMove.to===sq))btn.classList.add('last');
-      const target=legal.find(m=>m.to===sq);if(target)btn.classList.add(game.get(sq)?'capture':'legal');
-      if(p){const span=document.createElement('span');span.textContent=pieces[p.color][p.type];span.className=p.color==='w'?'piece-white':'piece-black';btn.appendChild(span);}
-      if((!flipped&&rank===1)||(flipped&&rank===8)){const c=document.createElement('i');c.className='coords';c.textContent=files[file];btn.appendChild(c);}
-      btn.addEventListener('click',()=>onSquare(sq));boardEl.appendChild(btn);
+  const boardEl = document.getElementById('board');
+  const $ = id => document.getElementById(id);
+  if (!boardEl || typeof Chess === 'undefined') {
+    if (boardEl) boardEl.innerHTML = '<p>Chess library could not load. Refresh and check your connection.</p>';
+    return;
+  }
+
+  const game = new Chess();
+  const files = 'abcdefgh';
+  const glyph = { w:{k:'♔',q:'♕',r:'♖',b:'♗',n:'♘',p:'♙'}, b:{k:'♚',q:'♛',r:'♜',b:'♝',n:'♞',p:'♟'} };
+  let selected = null, legal = [], flipped = false, thinking = false, lastMove = null;
+  let engine = null, engineReady = false, pendingPromotion = null, dragFrom = null;
+  let engineFailed = false;
+
+  function say(message) { $('notice').textContent = message; }
+  function level() { return Number($('level').value); }
+  function coords() {
+    const ranks = flipped ? [1,2,3,4,5,6,7,8] : [8,7,6,5,4,3,2,1];
+    const cols = flipped ? [7,6,5,4,3,2,1,0] : [0,1,2,3,4,5,6,7];
+    return { ranks, cols };
+  }
+  function render() {
+    boardEl.innerHTML = '';
+    const {ranks, cols} = coords();
+    ranks.forEach(rank => cols.forEach(file => {
+      const sq = files[file] + rank, piece = game.get(sq);
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'square ' + (((file + rank) % 2 === 0) ? 'light' : 'dark');
+      btn.dataset.square = sq;
+      btn.setAttribute('role','gridcell');
+      btn.setAttribute('aria-label', sq + (piece ? ' ' + (piece.color === 'w' ? 'white ' : 'black ') + piece.type : ' empty'));
+      if (selected === sq) btn.classList.add('selected');
+      if (lastMove && (lastMove.from === sq || lastMove.to === sq)) btn.classList.add('last');
+      if (legal.some(m => m.to === sq)) btn.classList.add(piece ? 'capture' : 'legal');
+      if (piece) {
+        const span = document.createElement('span');
+        span.textContent = glyph[piece.color][piece.type];
+        span.className = 'piece ' + (piece.color === 'w' ? 'piece-white' : 'piece-black');
+        if (piece.color === 'w' && game.turn() === 'w' && !thinking) span.draggable = true;
+        btn.appendChild(span);
+      }
+      if ((!flipped && rank === 1) || (flipped && rank === 8)) {
+        const c = document.createElement('i'); c.className = 'coords'; c.textContent = files[file]; btn.appendChild(c);
+      }
+      if ((flipped && file === 7) || (!flipped && file === 0)) {
+        const r = document.createElement('i'); r.className = 'rank-coord'; r.textContent = rank; btn.appendChild(r);
+      }
+      btn.addEventListener('click', () => onSquare(sq));
+      btn.addEventListener('dragover', e => { if (dragFrom) e.preventDefault(); });
+      btn.addEventListener('drop', e => {
+        e.preventDefault();
+        if (dragFrom) { const from = dragFrom; dragFrom = null; attemptMove(from, sq); }
+      });
+      const pieceEl = btn.querySelector('.piece');
+      if (pieceEl) {
+        pieceEl.addEventListener('dragstart', e => {
+          if (piece.color !== 'w' || game.turn() !== 'w' || thinking) { e.preventDefault(); return; }
+          dragFrom = sq; e.dataTransfer.setData('text/plain', sq); e.dataTransfer.effectAllowed = 'move';
+          selected = sq; legal = game.moves({square:sq, verbose:true}); render();
+        });
+        pieceEl.addEventListener('dragend', () => { dragFrom = null; });
+      }
+      boardEl.appendChild(btn);
     }));
-    $('turn-status').textContent=game.game_over()?'Game finished':(game.turn()==='w'?'Your turn — White':'AI thinking / Black');
-    $('game-state').textContent=game.game_over()?'FINISHED':(thinking?'THINKING':'IN PLAY');
+    $('turn-status').textContent = game.game_over() ? 'Game finished' : (game.turn() === 'w' ? 'Your turn — White' : 'Black to move');
+    $('game-state').textContent = game.game_over() ? 'FINISHED' : (thinking ? 'THINKING' : 'IN PLAY');
+    $('ai-status').textContent = engineFailed ? 'Engine unavailable' : (thinking ? 'Stockfish is thinking…' : 'Stockfish opponent');
     renderMoves();
   }
-  function renderMoves(){
-    const list=game.history();if(!list.length){$('moves').innerHTML='<p class="empty">Moves will appear here.</p>';return;}
-    let html='';for(let i=0;i<list.length;i+=2)html+='<div class="move-line"><span>'+((i/2)+1)+'.</span><span>'+(list[i]||'')+'</span><span>'+(list[i+1]||'')+'</span></div>';
-    $('moves').innerHTML=html;$('moves').scrollTop=$('moves').scrollHeight;
+  function renderMoves() {
+    const list = game.history();
+    if (!list.length) { $('moves').innerHTML = '<p class="empty">Moves will appear here.</p>'; return; }
+    let html = '';
+    for (let i=0;i<list.length;i+=2) html += '<div class="move-line"><span>'+(i/2+1)+'.</span><span>'+list[i]+'</span><span>'+(list[i+1]||'')+'</span></div>';
+    $('moves').innerHTML = html; $('moves').scrollTop = $('moves').scrollHeight;
   }
-  function onSquare(sq){
-    if(thinking||game.game_over()||game.turn()!=='w')return;
-    const p=game.get(sq);
-    if(selected&&legal.some(m=>m.to===sq)){
-      const move=game.move({from:selected,to:sq,promotion:'q'});if(move){lastMove=move;selected=null;legal=[];render();if(game.game_over()){finish();return;}window.setTimeout(aiMove,180);return;}
-    }
-    if(p&&p.color==='w'){selected=sq;legal=game.moves({square:sq,verbose:true});}
-    else{selected=null;legal=[];}
+  function clearSelection() { selected = null; legal = []; }
+  function onSquare(sq) {
+    if (thinking || game.game_over() || game.turn() !== 'w' || pendingPromotion) return;
+    const p = game.get(sq);
+    if (selected && legal.some(m => m.to === sq)) { attemptMove(selected, sq); return; }
+    if (p && p.color === 'w') { selected = sq; legal = game.moves({square:sq, verbose:true}); }
+    else clearSelection();
     render();
   }
-  function aiMove(){
-    if(game.game_over())return;
-    thinking=true;$('ai-status').textContent='Choosing a move…';render();
-    const moves=game.moves({verbose:true});
-    if(!moves.length){thinking=false;finish();return;}
-    // Until the Stockfish worker is configured, use a legal-move fallback with a small capture/check preference.
-    const scored=moves.map(m=>({m,score:(m.captured?3:0)+(m.san.includes('+')?2:0)+(m.san.includes('#')?100:0)+Math.random()*1.4}));
-    scored.sort((a,b)=>b.score-a.score);
-    const pool=scored.slice(0,Math.max(1,7-level()));
-    const chosen=pool[Math.floor(Math.random()*pool.length)].m;
-    const move=game.move({from:chosen.from,to:chosen.to,promotion:'q'});
-    if(move)lastMove=move;
-    thinking=false;$('ai-status').textContent='Computer opponent';render();
-    if(game.game_over())finish();else say('Your move. Look for checks, captures and safe squares.');
+  function attemptMove(from, to) {
+    if (thinking || game.turn() !== 'w' || game.game_over()) return;
+    const candidates = game.moves({square:from, verbose:true}).filter(m => m.to === to);
+    if (!candidates.length) { clearSelection(); render(); return; }
+    const promotes = candidates.some(m => m.flags && m.flags.indexOf('p') !== -1);
+    if (promotes) { showPromotion(from,to); return; }
+    commitMove(from,to);
   }
-  function finish(){
-    const msg=game.in_checkmate()?(game.turn()==='w'?'Checkmate — AI wins.':'Checkmate — you win!'):game.in_draw()?'Draw game.':'Game over.';
-    say(msg);$('ai-status').textContent='Game complete';render();
+  function showPromotion(from,to) {
+    pendingPromotion = {from,to};
+    const modal = $('promotion-modal'); modal.hidden = false;
+    $('promotion-options').innerHTML = '';
+    [['q','Queen'],['r','Rook'],['b','Bishop'],['n','Knight']].forEach(([type,label]) => {
+      const b = document.createElement('button'); b.className='promotion-choice';
+      b.innerHTML = '<span>'+glyph.w[type]+'</span><small>'+label+'</small>';
+      b.addEventListener('click', () => { const p = pendingPromotion; pendingPromotion = null; modal.hidden = true; commitMove(p.from,p.to,type); });
+      $('promotion-options').appendChild(b);
+    });
   }
-  function newGame(){game.reset();selected=null;legal=[];lastMove=null;thinking=false;$('ai-status').textContent='Computer opponent';$('review-output').innerHTML='<span class="empty">Finish a game or select Review game to see your move list.</span>';say('New game started. You play White.');render();}
+  function commitMove(from,to,promotion) {
+    const move = game.move({from,to,promotion:promotion || 'q'});
+    clearSelection();
+    if (!move) { render(); return; }
+    lastMove = move; render();
+    if (game.game_over()) { finish(); return; }
+    window.setTimeout(aiMove, 120);
+  }
+  function initEngine() {
+    try {
+      const workerCode = 'self.Module = { locateFile: function(file) { return "https://cdn.jsdelivr.net/npm/stockfish@19.0.1/bin/" + file; } }; importScripts("https://cdn.jsdelivr.net/npm/stockfish@19.0.1/bin/stockfish-19-lite-single.js");';
+      const blob = new Blob([workerCode], {type:'text/javascript'});
+      engine = new Worker(URL.createObjectURL(blob));
+      engine.onmessage = e => {
+        const line = String(e.data || '');
+        if (line === 'uciok') engine.postMessage('isready');
+        if (line === 'readyok') { engineReady = true; engineFailed = false; $('ai-status').textContent = 'Stockfish ready'; say('Stockfish engine ready. Make your move.'); }
+        if (line.startsWith('bestmove ')) {
+          const uci = line.split(/\s+/)[1];
+          if (uci && uci !== '(none)' && thinking) {
+            const move = game.move({from:uci.slice(0,2),to:uci.slice(2,4),promotion:uci[4] || 'q'});
+            if (move) lastMove = move;
+          }
+          thinking = false; render();
+          if (game.game_over()) finish(); else say('Your turn. Stockfish has moved.');
+        }
+      };
+      engine.onerror = () => { engineFailed = true; engineReady = false; thinking = false; render(); say('Stockfish could not load. Check internet and refresh.'); };
+      engine.postMessage('uci');
+    } catch (err) { engineFailed = true; say('Could not start Stockfish in this browser.'); }
+  }
+  function aiMove() {
+    if (game.game_over()) return;
+    if (!engine || !engineReady) { say('Stockfish is still loading. Please wait a moment.'); return; }
+    thinking = true; render();
+    engine.postMessage('position fen ' + game.fen());
+    const depth = [3,5,7,9,11,13][level()-1];
+    engine.postMessage('go depth ' + depth);
+  }
+  function finish() {
+    const msg = game.in_checkmate() ? (game.turn()==='w' ? 'Checkmate — Stockfish wins.' : 'Checkmate — you win!') : game.in_draw() ? 'Draw game.' : 'Game over.';
+    say(msg); $('ai-status').textContent = 'Game complete'; render();
+  }
+  function newGame() {
+    if (engine && thinking) engine.postMessage('stop');
+    game.reset(); clearSelection(); lastMove=null; thinking=false; pendingPromotion=null;
+    $('promotion-modal').hidden=true;
+    $('review-output').innerHTML='<span class="empty">Play a game, then choose Review game.</span>';
+    say(engineReady ? 'New game started. You play White.' : 'New game started. Loading Stockfish…');
+    render();
+  }
   $('new-game').addEventListener('click',newGame);
   $('flip-board').addEventListener('click',()=>{flipped=!flipped;render();});
-  $('undo').addEventListener('click',()=>{if(thinking)return;game.undo();if(game.turn()==='b')game.undo();selected=null;legal=[];lastMove=null;render();say('Last turn undone.');});
-  $('hint').addEventListener('click',()=>{if(game.game_over()||game.turn()!=='w'||thinking){say('Hints are available on your turn.');return;}const all=game.moves({verbose:true});if(!all.length)return;const pick=all.find(m=>m.captured)||all.find(m=>m.san.includes('+'))||all[0];selected=pick.from;legal=all.filter(m=>m.from===pick.from);render();say('Try '+pick.from+' to '+pick.to+'. This is a simple legal-move suggestion, not engine analysis.');});
-  $('copy-pgn').addEventListener('click',async()=>{try{await navigator.clipboard.writeText(game.pgn());say('PGN copied to clipboard.');}catch(e){say('Clipboard access unavailable in this browser.');}});
-  $('review').addEventListener('click',()=>{const h=game.history();$('review-output').innerHTML=h.length?h.map((m,i)=>'<span class="review-item">'+(i+1)+'. '+m+'</span>').join(''):'<span class="empty">No moves to review yet.</span>';});
-  $('level').addEventListener('change',()=>{$('ai-level-label').textContent='Level '+level();say('Difficulty setting updated. The current fallback opponent does not yet use Stockfish engine strength.');});
-  $('ai-level-label').textContent='Level '+level();render();
+  $('undo').addEventListener('click',()=>{
+    if (thinking) { engine.postMessage('stop'); thinking=false; }
+    game.undo(); if (game.turn()==='b') game.undo();
+    clearSelection(); lastMove=null; render(); say('Your last turn was undone.');
+  });
+  $('hint').addEventListener('click',()=>{
+    if (!engine || !engineReady || game.game_over() || game.turn()!=='w' || thinking) { say('Hint is available on your turn after Stockfish loads.'); return; }
+    say('Finding a strong move…');
+    const hintWorker = engine;
+    const handler = e => {
+      const line = String(e.data||'');
+      if (line.startsWith('bestmove ')) {
+        hintWorker.removeEventListener('message',handler);
+        const uci=line.split(/\s+/)[1];
+        if (uci && uci!=='(none)') {
+          selected=uci.slice(0,2); legal=game.moves({square:selected,verbose:true});
+          render(); const target=boardEl.querySelector('[data-square="'+uci.slice(2,4)+'"]');
+          if(target) target.classList.add('hint-target');
+          say('Suggested move: '+uci.slice(0,2)+' → '+uci.slice(2,4)+'. Engine suggestion, not a full explanation yet.');
+        }
+      }
+    };
+    engine.addEventListener('message',handler);
+    engine.postMessage('position fen '+game.fen()); engine.postMessage('go depth '+Math.max(8, [3,5,7,9,11,13][level()-1]));
+  });
+  $('copy-pgn').addEventListener('click',async()=>{try{await navigator.clipboard.writeText(game.pgn());say('PGN copied.');}catch(e){say('Clipboard unavailable in this browser.');}});
+  $('review').addEventListener('click',()=>{
+    const h=game.history(); $('review-output').innerHTML=h.length?h.map((m,i)=>'<span class="review-item">'+(Math.floor(i/2)+1)+(i%2? '… ':' . ')+m+'</span>').join(''):'<span class="empty">No moves to review yet.</span>';
+  });
+  $('level').addEventListener('change',()=>{ $('ai-level-label').textContent='Level '+level(); say('Stockfish search depth updated for the next move.'); });
+  $('cancel-promotion').addEventListener('click',()=>{pendingPromotion=null;$('promotion-modal').hidden=true;clearSelection();render();});
+  $('ai-level-label').textContent='Level '+level();
+  initEngine(); render();
 })();
