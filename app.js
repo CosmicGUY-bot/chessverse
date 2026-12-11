@@ -319,17 +319,21 @@
   function escapeHtml(s) {
     return String(s).replace(/[&<>"']/g,ch=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[ch]));
   }
-  function moveClass(loss, legalCount, sacrifice, book) {
+  function moveClass(loss, legalCount, sacrifice, book, bestScore) {
     if(book)return "Book";
     if(sacrifice && loss<=18)return "Brilliant";
     if(legalCount===1 && loss<=25)return "Great";
     if(loss<=10)return "Best";
     if(loss<=25)return "Excellent";
     if(loss<=50)return "Good";
+    if(bestScore>=2.5 && loss>=100)return "Miss";
     if(loss<=100)return "Inaccuracy";
     if(loss<=200)return "Mistake";
     return "Blunder";
   }
+  function moveAccuracy(loss) { return Math.max(0,Math.min(100,100*Math.exp(-Math.max(0,loss)/1.65))); }
+  function gameRating(items,color) { const own=items.filter(x=>x.color===color); if(!own.length)return 0; const acc=own.reduce((n,x)=>n+moveAccuracy(x.loss),0)/own.length; return Math.round(400+acc*12); }
+  function sideAccuracy(items,color) { const own=items.filter(x=>x.color===color); return own.length?own.reduce((n,x)=>n+moveAccuracy(x.loss),0)/own.length:0; }
   function moveExplanation(item) {
     const bits=[];
     if(item.captured) bits.push(item.pieceName+' captures the '+item.capturedName+' on '+item.to+', removing that piece from the board.');
@@ -405,9 +409,14 @@
   function renderReview() {
     const out=$("review-output");
     if(!reviewResults.length){out.innerHTML='<span class="empty">No moves to analyse yet.</span>';return;}
-    const order=["Brilliant","Great","Best","Excellent","Good","Book","Inaccuracy","Mistake","Blunder"];
+    const order=["Brilliant","Great","Best","Excellent","Good","Book","Inaccuracy","Mistake","Miss","Blunder"];
     const counts={};order.forEach(x=>counts[x]=0);reviewResults.forEach(x=>counts[x.classification]=(counts[x.classification]||0)+1);
     const average=reviewResults.reduce((s,x)=>s+x.loss,0)/reviewResults.length;
+    const whiteAcc=sideAccuracy(reviewResults,'w'),blackAcc=sideAccuracy(reviewResults,'b');
+    const whiteRating=gameRating(reviewResults,'w'),blackRating=gameRating(reviewResults,'b');
+    const totalAccuracy=(whiteAcc+blackAcc)/2;
+    const evalPoints=reviewResults.map(x=>{const n=Number.parseFloat(x.playedEvalText);return Number.isFinite(n)?Math.max(-10,Math.min(10,n)):0;});
+    const graphPoints=evalPoints.map((v,i)=>(i/Math.max(1,evalPoints.length-1))*100+','+(50-v*4.2)).join(' ');
     const rows=[];
     for(let i=0;i<reviewResults.length;i+=2){
       const w=reviewResults[i],b=reviewResults[i+1];
@@ -416,11 +425,13 @@
         (b?'<button class="notation-move '+b.classification.toLowerCase()+'" data-review-index="'+(i+1)+'">'+escapeHtml(b.san)+' <i>'+escapeHtml(b.classification)+'</i></button>':'<span></span>')+'</div>');
     }
     out.innerHTML='<div class="review-topline"><div><span class="review-kicker">CHESSVERSE ANALYSIS</span><h2>Game Review</h2></div><button id="review-exit">← Back to game</button></div>'+
-      '<div class="review-summary"><div><small>Moves analysed</small><strong>'+reviewResults.length+'</strong></div><div><small>Average eval loss</small><strong>'+average.toFixed(2)+'</strong></div><div><small>Strong moves</small><strong>'+((counts.Best||0)+(counts.Brilliant||0)+(counts.Great||0))+'</strong></div></div>'+
-      '<div class="review-counts">'+order.filter(x=>counts[x]).map(x=>'<span class="count-chip '+x.toLowerCase()+'">'+x+' <b>'+counts[x]+'</b></span>').join("")+'</div>'+
-      '<div class="chess-review-layout"><section class="review-board-column"><div class="review-player-label"><span class="mini-avatar">♟</span><span><b>Stockfish 19</b><small>Computer opponent</small></span><em>AI</em></div><div id="review-board-slot"></div><div class="review-player-label review-you"><span class="mini-avatar">♙</span><span><b>You</b><small>Game participant</small></span><em>YOU</em></div><div class="review-board-note">Yellow = played move · Teal = engine suggestion</div></section>'+
+      '<div class="review-report-grid"><div class="review-report-card"><small>YOUR ACCURACY</small><strong>'+whiteAcc.toFixed(1)+'%</strong><span>Game rating · '+whiteRating+'</span></div><div class="review-report-card"><small>OPPONENT ACCURACY</small><strong>'+blackAcc.toFixed(1)+'%</strong><span>Game rating · '+blackRating+'</span></div><div class="review-report-card"><small>OVERALL ACCURACY</small><strong>'+totalAccuracy.toFixed(1)+'%</strong><span>'+reviewResults.length+' half-moves analysed</span></div></div>'+
+      '<div class="review-summary"><div><small>Moves analysed</small><strong>'+reviewResults.length+'</strong></div><div><small>Average eval loss</small><strong>'+average.toFixed(2)+'</strong></div><div><small>Strong moves</small><strong>'+((counts.Best||0)+(counts.Brilliant||0)+(counts.Great||0)+(counts.Excellent||0))+'</strong></div></div>'+
+      '<section class="review-eval-graph"><div class="review-side-heading"><b>Evaluation over the game</b><span>White advantage · pawns</span></div><svg viewBox="0 0 100 100" preserveAspectRatio="none" role="img" aria-label="Evaluation graph"><path d="M0 50 H100" stroke="#777" stroke-width=".7" stroke-dasharray="2 2" fill="none"/><polyline points="'+graphPoints+'" fill="none" stroke="#72b34a" stroke-width="2" vector-effect="non-scaling-stroke"/></svg></section>'+
+      '<section class="review-move-stats"><div class="review-side-heading"><b>Move classifications</b><span>You · Opponent</span></div>'+order.map(x=>'<div class="review-stat-row"><span class="review-stat-name '+x.toLowerCase()+'">'+x+'</span><b>'+reviewResults.filter(m=>m.color==="w"&&m.classification===x).length+'</b><i>'+x+'</i><b>'+reviewResults.filter(m=>m.color==="b"&&m.classification===x).length+'</b></div>').join("")+'</section>'+
+      '<div class="chess-review-layout"><section class="review-board-column"><div class="review-player-label"><span class="mini-avatar">♟</span><span><b>Stockfish 19</b><small>Computer opponent</small></span><em>AI</em></div><div id="review-board-slot"></div><div class="review-player-label review-you"><span class="mini-avatar">♙</span><span><b>You</b><small>Game participant</small></span><em>YOU</em></div><div class="review-board-note">Played move · Best engine move · Move classification</div></section>'+
       '<aside class="review-side-column"><section class="review-notation"><div class="review-side-heading"><b>Move list</b><span>'+reviewResults.length+' plies</span></div><div class="notation-list">'+rows.join("")+'</div><div class="review-eval-strip"><span>Position evaluation</span><b id="review-eval-value">Select a move</b></div></section><div id="review-detail" class="review-detail"></div></aside></div>'+
-      '<p class="analysis-footnote">Move labels and explanations are ChessVerse estimates from local Stockfish analysis. The engine can miss strategic ideas at lower depths; use the lines as study guidance.</p>';
+      '<p class="analysis-footnote">Accuracy and game ratings are ChessVerse estimates derived from Stockfish evaluation loss; they are not official Chess.com ratings. Move labels are engine-based heuristics and may differ from Chess.com classifications.</p>';
     const wrap=boardEl.closest('.board-wrap'),workspace=document.querySelector('.workspace');
     if(wrap)$("review-board-slot").appendChild(wrap);
     if(workspace)workspace.style.display='none';
@@ -502,7 +513,7 @@
           }
         }
         const book=isBookMove(prefix,uci);
-        const classification=moveClass(loss,legalCount,sacrifice,book);
+        const classification=moveClass(loss,legalCount,sacrifice,book,bestScore);
         const pv=bestInfo?.pv||"";
         reviewResults.push({
           moveNumber:(Math.floor(i/2)+1)+(mv.color==="b"?"…":""),
