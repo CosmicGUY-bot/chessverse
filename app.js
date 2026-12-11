@@ -634,12 +634,12 @@
   function syncCustomTimeControls(){const show=$('time-control').value==='custom';$('custom-time-controls').hidden=!show;resetClock();render();say('Time control updated. Start a new game to use it.');}
   $('time-control').addEventListener('change',syncCustomTimeControls);
   ['custom-minutes','custom-increment'].forEach(id=>$(id).addEventListener('change',()=>{if($('time-control').value==='custom'){resetClock();render();say('Custom clock updated. Start a new game to use it.');}}));
-  $('premove-toggle').addEventListener('click',()=>{premoveMode=!premoveMode;if(!premoveMode){queuedPremove=null;clearSelection();}render();say(premoveMode?'Premove enabled. During Stockfish thinking, select your piece and destination.':'Premove disabled.');});
+  $('premove-toggle').addEventListener('click',()=>{premoveMode=!premoveMode;if(!premoveMode){queuedPremoves=[];clearSelection();}render();say(premoveMode?'Premove enabled. During Stockfish thinking, select your piece and destination.':'Premove disabled.');});
   $('flip-board').addEventListener('click',()=>{flipped=!flipped;render();});
   $('undo').addEventListener('click',()=>{
     if (thinking) { engine.postMessage('stop'); thinking=false; }
     game.undo(); if (game.turn()==='b') game.undo();
-    queuedPremove=null; resetClock(); clearSelection(); lastMove=null; render(); say('Your last turn was undone.');
+    queuedPremoves=[]; resetClock(); clearSelection(); lastMove=null; render(); say('Your last turn was undone.');
   });
   $('hint').addEventListener('click',()=>{
     if (!engine || !engineReady || game.game_over() || game.turn()!=='w' || thinking) { say('Hint is available on your turn after Stockfish loads.'); return; }
