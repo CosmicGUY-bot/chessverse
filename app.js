@@ -133,11 +133,12 @@
       const nextPly=game.history().length+1;
       const {error}=await sb.rpc('submit_chess_move',{p_game_id:onlineGameId,p_expected_ply:nextPly,p_san:move.san,p_uci:move.from+move.to+(move.promotion||''),p_fen_after:test.fen(),p_pgn:test.pgn(),p_clock_ms:null});
       if(error)throw error;
-      const applied=game.move({from,to,promotion:promotion||'q'});
-      lastMove=applied;playMoveSound(applied);clearSelection();renderAnimatedMove(applied);
-      if(game.game_over()){
-        const result=game.in_checkmate()?(game.turn()==='w'?'black_win':'white_win'):'draw';
-        await sb.rpc('finish_chess_game',{p_game_id:onlineGameId,p_result:result,p_reason:game.in_checkmate()?'checkmate':'draw'});
+      await syncOnlineGame();
+      if(test.game_over()){
+        const result=test.in_checkmate()?(test.turn()==='w'?'black_win':'white_win'):'draw';
+        const {error:finishError}=await sb.rpc('finish_chess_game',{p_game_id:onlineGameId,p_result:result,p_reason:test.in_checkmate()?'checkmate':'draw'});
+        if(finishError)throw finishError;
+        await syncOnlineGame();
       }
       onlineSay(game.game_over()?'Game finished.':(game.turn()===myTurn?'Your turn.':'Move sent. Waiting for opponent…'));
     }catch(e){onlineSay('Move was not saved: '+e.message);await syncOnlineGame();}
