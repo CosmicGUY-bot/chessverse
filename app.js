@@ -17,6 +17,8 @@
   const glyph = { w:{k:'♔',q:'♕',r:'♖',b:'♗',n:'♘',p:'♙'}, b:{k:'♚',q:'♛',r:'♜',b:'♝',n:'♞',p:'♟'} };
   let selected = null, legal = [], flipped = false, thinking = false, lastMove = null;
   let engine = null, engineReady = false, pendingPromotion = null, dragFrom = null;
+  let premoveMode = false, queuedPremove = null;
+  let whiteMs = 300000, blackMs = 300000, incrementMs = 0, clockStarted = false, clockTimer = null, lastTick = 0, clockExpired = false;
   let engineFailed = false;
 
   function say(message) { $('notice').textContent = message; }
@@ -72,7 +74,9 @@
     }));
     $('turn-status').textContent = game.game_over() ? 'Game finished' : (game.turn() === 'w' ? 'Your turn — White' : 'Black to move');
     $('game-state').textContent = game.game_over() ? 'FINISHED' : (thinking ? 'THINKING' : 'IN PLAY');
-    $('ai-status').textContent = engineFailed ? 'Engine unavailable' : (thinking ? 'Full Stockfish 19 is thinking…' : 'Full Stockfish 19 opponent');
+    $('ai-status').textContent = engineFailed ? 'Engine unavailable' : (thinking ? 'Stockfish is thinking…' : 'Stockfish 19 Lite opponent');
+    if ($('white-clock')) { $('white-clock').textContent = fmt(whiteMs); $('black-clock').textContent = fmt(blackMs); }
+    if ($('premove-toggle')) $('premove-toggle').textContent = 'Premove: ' + (premoveMode ? 'On' : 'Off');
     renderMoves();
   }
   function renderMoves() {
@@ -83,8 +87,21 @@
     $('moves').innerHTML = html; $('moves').scrollTop = $('moves').scrollHeight;
   }
   function clearSelection() { selected = null; legal = []; }
+  function fmt(ms) { const t=Math.max(0,Math.ceil(ms/1000)); return Math.floor(t/60)+':'+String(t%60).padStart(2,'0'); }
+  function stopClock() { if(clockTimer) clearInterval(clockTimer); clockTimer=null; }
+  function resetClock() { stopClock(); const opt=$('time-control').value.split('+'); whiteMs=blackMs=Number(opt[0])*60000; incrementMs=Number(opt[1])*1000; clockStarted=false; clockExpired=false; lastTick=0; }
+  function startClock() { if(clockStarted||clockExpired) return; clockStarted=true; lastTick=Date.now(); clockTimer=setInterval(()=>{ const now=Date.now(), elapsed=now-lastTick; lastTick=now; if(game.turn()==='w') whiteMs-=elapsed; else blackMs-=elapsed; if(whiteMs<=0||blackMs<=0){ whiteMs=Math.max(0,whiteMs); blackMs=Math.max(0,blackMs); clockExpired=true; stopClock(); if(engine&&thinking) engine.postMessage('stop'); thinking=false; say(whiteMs===0?'Time out — Stockfish wins.':'Time out — you win!'); $('game-state').textContent='TIME OUT'; } render(); },250); }
+  function addIncrement(color) { if(color==='w') whiteMs+=incrementMs; else blackMs+=incrementMs; }
+  function executePremove() { if(!queuedPremove || game.turn()!=='w' || game.game_over() || clockExpired) return; const p=queuedPremove; queuedPremove=null; const m=game.move({from:p.from,to:p.to,promotion:'q'}); if(m){ lastMove=m; clearSelection(); addIncrement('w'); render(); if(game.game_over()) finish(); else window.setTimeout(aiMove,100); } else { say('Premove was not legal in the new position.'); render(); } }
   function onSquare(sq) {
-    if (thinking || game.game_over() || game.turn() !== 'w' || pendingPromotion) return;
+    if (game.game_over() || clockExpired || pendingPromotion) return;
+    if ((thinking || game.turn() !== 'w') && premoveMode) {
+      const p=game.get(sq);
+      if(selected && sq!==selected){ queuedPremove={from:selected,to:sq}; clearSelection(); say('Premove queued. It will play automatically if legal.'); render(); return; }
+      if(p && p.color==='w'){ selected=sq; legal=[]; render(); return; }
+      if(selected){ clearSelection(); render(); } return;
+    }
+    if (thinking || game.turn() !== 'w') return;
     const p = game.get(sq);
     if (selected && legal.some(m => m.to === sq)) { attemptMove(selected, sq); return; }
     if (p && p.color === 'w') { selected = sq; legal = game.moves({square:sq, verbose:true}); }
@@ -92,7 +109,8 @@
     render();
   }
   function attemptMove(from, to) {
-    if (thinking || game.turn() !== 'w' || game.game_over()) return;
+    if ((thinking || game.turn() !== 'w') && premoveMode) { queuedPremove={from,to}; clearSelection(); say('Premove queued.'); render(); return; }
+    if (thinking || game.turn() !== 'w' || game.game_over() || clockExpired) return;
     const candidates = game.moves({square:from, verbose:true}).filter(m => m.to === to);
     if (!candidates.length) { clearSelection(); render(); return; }
     const promotes = candidates.some(m => m.flags && m.flags.indexOf('p') !== -1);
@@ -111,33 +129,35 @@
     });
   }
   function commitMove(from,to,promotion) {
+    if(!clockStarted) startClock();
     const move = game.move({from,to,promotion:promotion || 'q'});
     clearSelection();
     if (!move) { render(); return; }
-    lastMove = move; render();
+    lastMove = move; addIncrement('w'); render();
     if (game.game_over()) { finish(); return; }
     window.setTimeout(aiMove, 120);
   }
   function initEngine() {
     try {
-      const workerCode = 'self.Module = { locateFile: function(file) { return "https://cdn.jsdelivr.net/npm/stockfish@19.0.1/bin/" + file; } }; importScripts("https://cdn.jsdelivr.net/npm/stockfish@19.0.2/bin/stockfish-19-single.js");';
+      const base = 'https://cdn.jsdelivr.net/npm/stockfish@19.0.2/bin/';
+      const workerCode = 'self.Module = { locateFile: function(file) { return "'+base+'" + file; } }; importScripts("'+base+'stockfish-19-lite-single.js");';
       const blob = new Blob([workerCode], {type:'text/javascript'});
       engine = new Worker(URL.createObjectURL(blob));
       engine.onmessage = e => {
         const line = String(e.data || '');
         if (line === 'uciok') engine.postMessage('isready');
-        if (line === 'readyok') { engineReady = true; engineFailed = false; $('ai-status').textContent = 'Stockfish ready'; say('Full Stockfish 19 engine ready. Make your move.'); }
+        if (line === 'readyok') { engineReady = true; engineFailed = false; $('ai-status').textContent = 'Stockfish ready'; say('Stockfish 19 Lite engine ready. Make your move.'); }
         if (line.startsWith('bestmove ')) {
           const uci = line.split(/\s+/)[1];
           if (uci && uci !== '(none)' && thinking) {
             const move = game.move({from:uci.slice(0,2),to:uci.slice(2,4),promotion:uci[4] || 'q'});
-            if (move) lastMove = move;
+            if (move) { lastMove = move; addIncrement('b'); }
           }
           thinking = false; render();
-          if (game.game_over()) finish(); else say('Your turn. Stockfish has moved.');
+          if (game.game_over()) finish(); else { say('Your turn. Stockfish has moved.'); executePremove(); }
         }
       };
-      engine.onerror = () => { engineFailed = true; engineReady = false; thinking = false; render(); say('Full Stockfish 19 could not load. It downloads about 95 MB; check internet and refresh.'); };
+      engine.onerror = () => { engineFailed = true; engineReady = false; thinking = false; render(); say('Stockfish could not load. Check your internet connection, then refresh the page.'); };
       engine.postMessage('uci');
     } catch (err) { engineFailed = true; say('Could not start Stockfish in this browser.'); }
   }
@@ -155,18 +175,20 @@
   }
   function newGame() {
     if (engine && thinking) engine.postMessage('stop');
-    game.reset(); clearSelection(); lastMove=null; thinking=false; pendingPromotion=null;
+    game.reset(); clearSelection(); lastMove=null; thinking=false; pendingPromotion=null; queuedPremove=null; resetClock();
     $('promotion-modal').hidden=true;
     $('review-output').innerHTML='<span class="empty">Play a game, then choose Review game.</span>';
     say(engineReady ? 'New game started. You play White.' : 'New game started. Loading Stockfish…');
     render();
   }
   $('new-game').addEventListener('click',newGame);
+  $('time-control').addEventListener('change',()=>{resetClock();render();say('Time control updated. Start a new game to use it.');});
+  $('premove-toggle').addEventListener('click',()=>{premoveMode=!premoveMode;if(!premoveMode){queuedPremove=null;clearSelection();}render();say(premoveMode?'Premove enabled. During Stockfish thinking, select your piece and destination.':'Premove disabled.');});
   $('flip-board').addEventListener('click',()=>{flipped=!flipped;render();});
   $('undo').addEventListener('click',()=>{
     if (thinking) { engine.postMessage('stop'); thinking=false; }
     game.undo(); if (game.turn()==='b') game.undo();
-    clearSelection(); lastMove=null; render(); say('Your last turn was undone.');
+    queuedPremove=null; resetClock(); clearSelection(); lastMove=null; render(); say('Your last turn was undone.');
   });
   $('hint').addEventListener('click',()=>{
     if (!engine || !engineReady || game.game_over() || game.turn()!=='w' || thinking) { say('Hint is available on your turn after Stockfish loads.'); return; }
@@ -195,5 +217,5 @@
   $('level').addEventListener('change',()=>{ $('ai-level-label').textContent='Level '+level(); say('Stockfish search depth updated for the next move.'); });
   $('cancel-promotion').addEventListener('click',()=>{pendingPromotion=null;$('promotion-modal').hidden=true;clearSelection();render();});
   $('ai-level-label').textContent='Level '+level();
-  initEngine(); render();
+  resetClock(); initEngine(); render();
 })();
