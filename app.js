@@ -139,14 +139,22 @@
   }
   function initEngine() {
     try {
-      const base = 'https://cdn.jsdelivr.net/npm/stockfish@19.0.2/bin/';
-      const workerCode = 'self.Module = { locateFile: function(file) { return "'+base+'" + file; } }; importScripts("'+base+'stockfish-19-lite-single.js");';
-      const blob = new Blob([workerCode], {type:'text/javascript'});
-      engine = new Worker(URL.createObjectURL(blob));
+      engine = new Worker('./stockfish-worker.js');
+      engineReady = false;
+      engineFailed = false;
+      $('ai-status').textContent = 'Loading Stockfish…';
+      const loadTimeout = window.setTimeout(() => {
+        if (!engineReady) {
+          engineFailed = true;
+          engineReady = false;
+          say('Stockfish is taking too long to load. Refresh the page and check your connection.');
+          render();
+        }
+      }, 20000);
       engine.onmessage = e => {
         const line = String(e.data || '');
         if (line === 'uciok') engine.postMessage('isready');
-        if (line === 'readyok') { engineReady = true; engineFailed = false; $('ai-status').textContent = 'Stockfish ready'; say('Stockfish 19 Lite engine ready. Make your move.'); }
+        if (line === 'readyok') { window.clearTimeout(loadTimeout); engineReady = true; engineFailed = false; $('ai-status').textContent = 'Stockfish ready'; say('Stockfish 19 Lite engine ready. Make your move.'); render(); }
         if (line.startsWith('bestmove ')) {
           const uci = line.split(/\s+/)[1];
           if (uci && uci !== '(none)' && thinking) {
