@@ -156,3 +156,66 @@ button{background:#303030;border-color:#4a4a4a}
 .piece-white img{filter:drop-shadow(0 1px 1px #1118)}
 .piece-black img{filter:drop-shadow(0 1px 1px #fff4)}
 @media(max-width:760px){.board-wrap{padding-left:22px}.eval-meter{left:4px;width:12px}.eval-score{font-size:8px}}
+
+/* Chess.com-inspired analysis and post-game report layout */
+.analysis.review-active{background:#202020;color:#f5f5f5;padding:clamp(18px,3vw,34px);border-radius:18px}
+.analysis.review-active .review-topline{display:flex;align-items:center;justify-content:space-between;gap:14px;margin-bottom:20px}
+.analysis.review-active .review-topline h2{font-size:clamp(24px,3vw,34px);margin:4px 0}
+.analysis.review-active .review-kicker{font-size:10px;letter-spacing:2px;color:#8fc66b;font-weight:800}
+.analysis.review-active #review-exit{padding:10px 15px;border-radius:9px;background:#343434;color:#eee;border:1px solid #505050}
+.review-report-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:16px 0}
+.review-report-card{background:#292929;border:1px solid #414141;border-radius:11px;padding:14px;min-width:0}
+.review-report-card small{display:block;color:#aaa;font-size:10px;letter-spacing:.7px;font-weight:800}
+.review-report-card strong{display:block;color:#fff;font-size:clamp(22px,3vw,31px);margin:5px 0}
+.review-report-card span{font-size:11px;color:#a8c98d}
+.review-summary{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:12px 0}
+.review-summary>div{background:#171717;border:1px solid #373737;border-radius:9px;padding:11px}
+.review-summary small{display:block;color:#aaa;font-size:10px}
+.review-summary strong{display:block;font-size:19px;color:#f3f3f3;margin-top:4px}
+.review-eval-graph,.review-move-stats{background:#191919;border:1px solid #3b3b3b;border-radius:11px;padding:14px;margin:12px 0}
+.review-eval-graph svg{display:block;width:100%;height:90px;margin-top:8px;background:linear-gradient(180deg,#fff 0 49.5%,#ddd 50%,#222 50.5% 100%);border-radius:5px}
+.review-eval-graph svg path{stroke:#777!important}
+.review-eval-graph svg polyline{stroke:#4e9cda!important}
+.review-move-stats .review-side-heading{margin-bottom:9px}
+.review-stat-row{display:grid;grid-template-columns:1fr 34px 26px 34px;align-items:center;gap:8px;padding:7px 4px;border-top:1px solid #ffffff12;font-size:12px}
+.review-stat-row b{text-align:center;font-size:14px}
+.review-stat-row i{font-style:normal;text-align:center;font-size:15px;color:#bbb}
+.review-stat-name{font-weight:700}
+.review-stat-name.brilliant{color:#22c7a1}.review-stat-name.great{color:#70a6d8}.review-stat-name.best,.review-stat-name.excellent{color:#8ac45e}.review-stat-name.good{color:#a9c66c}.review-stat-name.book{color:#d7a77b}.review-stat-name.inaccuracy{color:#e8c34e}.review-stat-name.mistake,.review-stat-name.miss{color:#ff9b57}.review-stat-name.blunder{color:#f15b50}
+.chess-review-layout{grid-template-columns:minmax(0,1.35fr) minmax(300px,.75fr);gap:16px;margin-top:16px}
+.review-board-column,.review-side-column{background:#191919;border:1px solid #383838;border-radius:12px;padding:12px;min-width:0}
+.review-board-column .board-wrap{max-width:none;width:100%;margin:0 auto;background:#252525;padding:22px 4px 4px;border-radius:7px}
+.review-board-column .square.light{background:#eeeed2!important}
+.review-board-column .square.dark{background:#769656!important}
+.review-board-column .piece img{width:96%;height:96%}
+.review-board-column .eval-meter{left:4px;top:22px;bottom:4px}
+.review-side-column{display:flex;flex-direction:column;gap:12px}
+.review-notation{background:#202020;border-radius:8px;padding:10px}
+.notation-list{max-height:390px}
+.notation-row{grid-template-columns:25px 1fr 1fr}
+.notation-move{font-size:13px;padding:8px 6px}
+.notation-move i{font-size:9px}
+.review-detail{background:#202020;border-radius:8px;padding:12px}
+.review-selected>div{background:#303030}
+.review-detail .pv-box{background:#303030}
+.review-detail .review-nav button{background:#353535;border:1px solid #505050}
+.review-board-note{color:#aaa;font-size:10px;text-align:center;margin-top:9px}
+.move-badge.miss{background:#6a332b;color:#ff9b8d}
+.count-chip.miss{background:#57352b;color:#ffb18a}
+.notation-move.miss i{color:#ff9b8d}
+@media(max-width:900px){
+ .chess-review-layout{grid-template-columns:1fr}
+ .review-report-grid{grid-template-columns:1fr 1fr}
+ .review-board-column .board-wrap{max-width:680px}
+}
+@media(max-width:560px){
+ .analysis.review-active{padding:12px 9px}
+ .review-report-grid{grid-template-columns:1fr 1fr}
+ .review-report-card:last-child{grid-column:1/-1}
+ .review-summary{grid-template-columns:1fr 1fr}
+ .review-summary>div:last-child{grid-column:1/-1}
+ .review-stat-row{grid-template-columns:1fr 27px 22px 27px;gap:5px;font-size:10px}
+ .review-eval-graph svg{height:65px}
+ .review-board-column,.review-side-column{padding:7px}
+ .review-board-column .board-wrap{padding-left:20px}
+}
