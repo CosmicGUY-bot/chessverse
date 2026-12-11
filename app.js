@@ -108,6 +108,7 @@
       btn.setAttribute('role','gridcell');
       btn.setAttribute('aria-label', sq + (piece ? ' ' + (piece.color === 'w' ? 'white ' : 'black ') + piece.type : ' empty'));
       if (selected === sq) btn.classList.add('selected');
+      if (queuedPremove && (queuedPremove.from === sq || queuedPremove.to === sq)) btn.classList.add('legal');
       if (displayLastMove && (displayLastMove.from === sq || displayLastMove.to === sq)) btn.classList.add('last');
       if (legal.some(m => m.to === sq)) btn.classList.add(piece ? 'capture' : 'legal');
       if (piece) {
@@ -166,7 +167,7 @@
   function resetClock() { stopClock(); const custom=$('time-control').value==='custom'; const opt=custom?[$('custom-minutes').value,$('custom-increment').value]:$('time-control').value.split('+'); const minutes=Math.min(180,Math.max(1,Number(opt[0])||5)); const seconds=Math.min(600,Math.max(0,Number(opt[1])||0)); whiteMs=blackMs=minutes*60000; incrementMs=seconds*1000; clockStarted=false; clockExpired=false; lastTick=0; }
   function startClock() { if(clockStarted||clockExpired) return; clockStarted=true; lastTick=Date.now(); clockTimer=setInterval(()=>{ const now=Date.now(), elapsed=now-lastTick; lastTick=now; if(game.turn()==='w') whiteMs-=elapsed; else blackMs-=elapsed; if(whiteMs<=0||blackMs<=0){ whiteMs=Math.max(0,whiteMs); blackMs=Math.max(0,blackMs); clockExpired=true; stopClock(); if(engine&&thinking) engine.postMessage('stop'); thinking=false; say(whiteMs===0?'Time out — Stockfish wins.':'Time out — you win!'); $('game-state').textContent='TIME OUT'; render(); return; } if($('white-clock')) $('white-clock').textContent=fmt(whiteMs); if($('black-clock')) $('black-clock').textContent=fmt(blackMs); },250); }
   function addIncrement(color) { if(color==='w') whiteMs+=incrementMs; else blackMs+=incrementMs; }
-  function executePremove() { if(!queuedPremove || game.turn()!=='w' || game.game_over() || clockExpired) return; const p=queuedPremove; queuedPremove=null; const m=game.move({from:p.from,to:p.to,promotion:'q'}); if(m){ lastMove=m; playMoveSound(m); clearSelection(); addIncrement('w'); render(); if(game.game_over()) finish(); else window.setTimeout(aiMove,100); } else { say('Premove was not legal in the new position.'); render(); } }
+  function executePremove() { if(!queuedPremove || game.turn()!=='w' || game.game_over() || clockExpired) return false; const p=queuedPremove; queuedPremove=null; const m=game.move({from:p.from,to:p.to,promotion:'q'}); if(m){ lastMove=m; playMoveSound(m); clearSelection(); addIncrement('w'); renderAnimatedMove(m); if(game.game_over()) finish(); else window.setTimeout(aiMove,100); return true; } else { say('Premove was not legal in the new position.'); render(); return false; } }
   function onSquare(sq) {
     if (game.game_over() || clockExpired || pendingPromotion) return;
     if ((thinking || game.turn() !== 'w') && premoveMode) {
@@ -239,7 +240,7 @@
           render(); return;
         }
         if (line === 'uciok') engine.postMessage('isready');
-        if (line === 'readyok') { window.clearTimeout(loadTimeout); engineReady = true; engineFailed = false; $('ai-status').textContent = 'Stockfish ready'; say('Stockfish 19 Lite engine ready. Make your move.'); render(); engine.postMessage('position fen '+game.fen()); engine.postMessage('go depth 10'); }
+        if (line === 'readyok') { window.clearTimeout(loadTimeout); engineReady = true; engineFailed = false; $('ai-status').textContent = 'Stockfish ready'; say('Stockfish 19 Lite engine ready. Make your move.'); render(); }
         if (line.startsWith('bestmove ')) {
           const uci = line.split(/\s+/)[1];
           if (uci && uci !== '(none)' && thinking) {
@@ -247,7 +248,7 @@
             if (move) { lastMove = move; playMoveSound(move); addIncrement('b'); }
           }
           thinking = false; if(lastMove) renderAnimatedMove(lastMove); else render();
-          if (game.game_over()) finish(); else { say('Your turn. Stockfish has moved.'); executePremove(); engine.postMessage('position fen '+game.fen()); engine.postMessage('go depth 10'); }
+          if (game.game_over()) finish(); else { say('Your turn. Stockfish has moved.'); executePremove(); }
         }
       };
       engine.onerror = event => { window.clearTimeout(loadTimeout); engineFailed = true; engineReady = false; thinking = false; render(); say('Stockfish worker failed: ' + (event && event.message ? event.message : 'script or WASM could not be loaded.')); };
@@ -555,7 +556,7 @@
   }
   // Pointer-based drag: avoids unreliable native HTML5 drag behaviour and supports trackpads/touch.
   boardEl.addEventListener('pointerdown', e => {
-    if (reviewPosition || thinking || game.turn() !== 'w' || game.game_over() || clockExpired) return;
+    if (reviewPosition || ((!premoveMode) && (thinking || game.turn() !== 'w')) || game.game_over() || clockExpired) return;
     const squareEl=e.target.closest('.square');
     const pieceEl=e.target.closest('.piece');
     if(!squareEl || !pieceEl) return;
@@ -577,7 +578,7 @@
       }
       const sourceSquare=boardEl.querySelector('[data-square="'+pointerDrag.from+'"]');
       if(sourceSquare) sourceSquare.classList.add('drag-source');
-      selected=pointerDrag.from;legal=game.moves({square:pointerDrag.from,verbose:true});
+      selected=pointerDrag.from;legal=(thinking || game.turn()!=='w') ? [] : game.moves({square:pointerDrag.from,verbose:true});
       boardEl.querySelectorAll('.square').forEach(el=>{if(legal.some(m=>m.to===el.dataset.square))el.classList.add('legal');});
     }
     if(pointerDrag.dragging && dragGhost) dragGhost.style.transform='translate3d('+(e.clientX-pointerDrag.offsetX)+'px,'+(e.clientY-pointerDrag.offsetY)+'px,0)';
