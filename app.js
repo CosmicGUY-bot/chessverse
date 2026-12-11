@@ -318,6 +318,8 @@
     const workspace=document.querySelector('.workspace');
     if(workspace) workspace.style.display='';
     reviewPosition=null; reviewIndex=-1; render();
+    const analysis=document.querySelector('.analysis');
+    if(analysis) analysis.classList.remove('review-active');
     const play=document.getElementById('play');
     if(play) play.scrollIntoView({behavior:'smooth',block:'start'});
   }
@@ -382,6 +384,8 @@
     const wrap=boardEl.closest('.board-wrap'),workspace=document.querySelector('.workspace');
     if(wrap)$("review-board-slot").appendChild(wrap);
     if(workspace)workspace.style.display='none';
+    const analysis=document.querySelector('.analysis');
+    if(analysis)analysis.classList.add('review-active');
     $("review-exit").addEventListener('click',returnToGame);
     out.querySelectorAll("[data-review-index]").forEach(b=>b.addEventListener("click",()=>renderReviewDetail(Number(b.dataset.reviewIndex))));
     renderReviewDetail(0);
