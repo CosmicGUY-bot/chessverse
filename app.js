@@ -140,6 +140,19 @@
     renderMoves();
     if (reviewPosition) drawReviewArrow();
   }
+  function renderAnimatedMove(move) {
+    const fromEl=boardEl.querySelector('[data-square="'+move.from+'"]');
+    const toEl=boardEl.querySelector('[data-square="'+move.to+'"]');
+    const fromRect=fromEl&&fromEl.getBoundingClientRect();
+    const toRect=toEl&&toEl.getBoundingClientRect();
+    render();
+    if(!fromRect||!toRect||!boardEl.animate)return;
+    const pieceEl=boardEl.querySelector('[data-square="'+move.to+'"] .piece');
+    if(!pieceEl||!pieceEl.animate)return;
+    const dx=fromRect.left-toRect.left,dy=fromRect.top-toRect.top;
+    const base=getComputedStyle(pieceEl).transform;
+    pieceEl.animate([{transform:'translate('+dx+'px,'+dy+'px) '+base},{transform:base}],{duration:165,easing:'cubic-bezier(.2,.75,.25,1)'});
+  }
   function renderMoves() {
     const list = game.history();
     if (!list.length) { $('moves').innerHTML = '<p class="empty">Moves will appear here.</p>'; return; }
@@ -194,7 +207,7 @@
     const move = game.move({from,to,promotion:promotion || 'q'});
     clearSelection();
     if (!move) { render(); return; }
-    lastMove = move; playMoveSound(move); addIncrement('w'); render();
+    lastMove = move; playMoveSound(move); addIncrement('w'); renderAnimatedMove(move);
     if (game.game_over()) { finish(); return; }
     window.setTimeout(aiMove, 120);
   }
@@ -233,7 +246,7 @@
             const move = game.move({from:uci.slice(0,2),to:uci.slice(2,4),promotion:uci[4] || 'q'});
             if (move) { lastMove = move; playMoveSound(move); addIncrement('b'); }
           }
-          thinking = false; render();
+          thinking = false; if(lastMove) renderAnimatedMove(lastMove); else render();
           if (game.game_over()) finish(); else { say('Your turn. Stockfish has moved.'); executePremove(); engine.postMessage('position fen '+game.fen()); engine.postMessage('go depth 10'); }
         }
       };
@@ -576,7 +589,10 @@
     if(dragGhost){dragGhost.remove();dragGhost=null;}
     if(drag.dragging){
       const under=document.elementFromPoint(e.clientX,e.clientY);
-      const target=under&&under.closest?under.closest('.square'):null;
+      let target=under&&under.closest?under.closest('.square'):null;
+      if(!target || !boardEl.contains(target)){
+        target=Array.from(boardEl.querySelectorAll('.square')).find(el=>{const r=el.getBoundingClientRect();return e.clientX>=r.left&&e.clientX<=r.right&&e.clientY>=r.top&&e.clientY<=r.bottom;})||null;
+      }
       const to=target&&boardEl.contains(target)?target.dataset.square:null;
       suppressBoardClick=true;window.setTimeout(()=>{suppressBoardClick=false;},350);
       if(to && to!==drag.from) attemptMove(drag.from,to);
