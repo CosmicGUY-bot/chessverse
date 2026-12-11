@@ -19,7 +19,7 @@
   let pointerDrag = null, dragGhost = null, suppressBoardClick = false;
   let reviewPosition = null, reviewIndex = -1;
   let engine = null, engineReady = false, pendingPromotion = null, dragFrom = null;
-  let premoveMode = false, queuedPremove = null;
+  let premoveMode = false, queuedPremoves = [];
   let whiteMs = 300000, blackMs = 300000, incrementMs = 0, clockStarted = false, clockTimer = null, lastTick = 0, clockExpired = false;
   let engineFailed = false;
 
@@ -108,7 +108,12 @@
       btn.setAttribute('role','gridcell');
       btn.setAttribute('aria-label', sq + (piece ? ' ' + (piece.color === 'w' ? 'white ' : 'black ') + piece.type : ' empty'));
       if (selected === sq) btn.classList.add('selected');
-      if (queuedPremove && (queuedPremove.from === sq || queuedPremove.to === sq)) btn.classList.add('legal');
+      queuedPremoves.forEach((pm,i)=>{ 
+        if(pm.from===sq || pm.to===sq){
+          btn.classList.add('premove-square');
+          const tag=document.createElement('span');tag.className='premove-badge '+(pm.from===sq?'premove-from':'premove-to');tag.textContent=(i+1)+(pm.from===sq?' FROM':' TO');btn.appendChild(tag);
+        }
+      });
       if (displayLastMove && (displayLastMove.from === sq || displayLastMove.to === sq)) btn.classList.add('last');
       if (legal.some(m => m.to === sq)) btn.classList.add(piece ? 'capture' : 'legal');
       if (piece) {
@@ -139,6 +144,7 @@
     if ($('white-clock')) { $('white-clock').textContent = fmt(whiteMs); $('black-clock').textContent = fmt(blackMs); }
     if ($('premove-toggle')) $('premove-toggle').textContent = 'Premove: ' + (premoveMode ? 'On' : 'Off');
     renderMoves();
+    renderPremoveQueue();
     if (reviewPosition) drawReviewArrow();
   }
   function renderAnimatedMove(move) {
@@ -167,12 +173,33 @@
   function resetClock() { stopClock(); const custom=$('time-control').value==='custom'; const opt=custom?[$('custom-minutes').value,$('custom-increment').value]:$('time-control').value.split('+'); const minutes=Math.min(180,Math.max(1,Number(opt[0])||5)); const seconds=Math.min(600,Math.max(0,Number(opt[1])||0)); whiteMs=blackMs=minutes*60000; incrementMs=seconds*1000; clockStarted=false; clockExpired=false; lastTick=0; }
   function startClock() { if(clockStarted||clockExpired) return; clockStarted=true; lastTick=Date.now(); clockTimer=setInterval(()=>{ const now=Date.now(), elapsed=now-lastTick; lastTick=now; if(game.turn()==='w') whiteMs-=elapsed; else blackMs-=elapsed; if(whiteMs<=0||blackMs<=0){ whiteMs=Math.max(0,whiteMs); blackMs=Math.max(0,blackMs); clockExpired=true; stopClock(); if(engine&&thinking) engine.postMessage('stop'); thinking=false; say(whiteMs===0?'Time out — Stockfish wins.':'Time out — you win!'); $('game-state').textContent='TIME OUT'; render(); return; } if($('white-clock')) $('white-clock').textContent=fmt(whiteMs); if($('black-clock')) $('black-clock').textContent=fmt(blackMs); },250); }
   function addIncrement(color) { if(color==='w') whiteMs+=incrementMs; else blackMs+=incrementMs; }
-  function executePremove() { if(!queuedPremove || game.turn()!=='w' || game.game_over() || clockExpired) return false; const p=queuedPremove; queuedPremove=null; const m=game.move({from:p.from,to:p.to,promotion:'q'}); if(m){ lastMove=m; playMoveSound(m); clearSelection(); addIncrement('w'); renderAnimatedMove(m); if(game.game_over()) finish(); else window.setTimeout(aiMove,100); return true; } else { say('Premove was not legal in the new position.'); render(); return false; } }
+  function renderPremoveQueue(){
+    const el=$('premove-queue'); if(!el) return;
+    if(!queuedPremoves.length){el.innerHTML='<span class="empty">No queued moves</span>';return;}
+    el.innerHTML='<strong>Queued premoves</strong><ol>'+queuedPremoves.map((p,i)=>'<li><b>'+ (i+1) +'.</b> '+p.from.toUpperCase()+' → '+p.to.toUpperCase()+'</li>').join('')+'</ol><button type="button" id="clear-premoves">Clear all</button>';
+    const clear=$('clear-premoves'); if(clear) clear.addEventListener('click',()=>{queuedPremoves=[];clearSelection();render();say('All queued premoves cleared.');});
+  }
+  function queuePremove(from,to){
+    if(!from||!to||from===to) return;
+    if(queuedPremoves.length>=8){say('Queue is full (maximum 8 premoves).');return;}
+    if(queuedPremoves.some(p=>p.from===from&&p.to===to)){say('That move is already in the queue.');return;}
+    queuedPremoves.push({from,to}); clearSelection(); render();
+    say('Premove '+queuedPremoves.length+' queued: '+from.toUpperCase()+' to '+to.toUpperCase()+'.');
+  }
+  function executePremove() {
+    if(!queuedPremoves.length || game.turn()!=='w' || game.game_over() || clockExpired) return false;
+    const p=queuedPremoves.shift();
+    const m=game.move({from:p.from,to:p.to,promotion:'q'});
+    if(m){lastMove=m;playMoveSound(m);clearSelection();addIncrement('w');renderAnimatedMove(m);if(game.game_over())finish();else window.setTimeout(aiMove,100);return true;}
+    say('Premove '+p.from.toUpperCase()+' → '+p.to.toUpperCase()+' was no longer legal and was skipped.');
+    render();
+    return false;
+  }
   function onSquare(sq) {
     if (game.game_over() || clockExpired || pendingPromotion) return;
     if ((thinking || game.turn() !== 'w') && premoveMode) {
       const p=game.get(sq);
-      if(selected && sq!==selected){ queuedPremove={from:selected,to:sq}; clearSelection(); say('Premove queued. It will play automatically if legal.'); render(); return; }
+      if(selected && sq!==selected){ queuePremove(selected,sq); return; }
       if(p && p.color==='w'){ selected=sq; legal=[]; render(); return; }
       if(selected){ clearSelection(); render(); } return;
     }
@@ -184,7 +211,7 @@
     render();
   }
   function attemptMove(from, to) {
-    if ((thinking || game.turn() !== 'w') && premoveMode) { queuedPremove={from,to}; clearSelection(); say('Premove queued.'); render(); return; }
+    if ((thinking || game.turn() !== 'w') && premoveMode) { queuePremove(from,to); return; }
     if (thinking || game.turn() !== 'w' || game.game_over() || clockExpired) return;
     const candidates = game.moves({square:from, verbose:true}).filter(m => m.to === to);
     if (!candidates.length) { clearSelection(); render(); return; }
@@ -548,7 +575,7 @@
   function newGame() {
     if (document.querySelector('.workspace')?.style.display==='none') returnToGame();
     if (engine && thinking) engine.postMessage('stop');
-    game.reset(); reviewPosition=null; reviewIndex=-1; clearSelection(); lastMove=null; thinking=false; pendingPromotion=null; queuedPremove=null; resetClock();
+    game.reset(); reviewPosition=null; reviewIndex=-1; clearSelection(); lastMove=null; thinking=false; pendingPromotion=null; queuedPremoves=[]; resetClock();
     $('promotion-modal').hidden=true;
     reviewResults=[]; $('review-output').innerHTML='<span class="empty">Play a game, then choose Review game.</span>';
     say(engineReady ? 'New game started. You play White.' : 'New game started. Loading Stockfish…');
