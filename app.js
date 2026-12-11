@@ -550,7 +550,6 @@
     if(!piece || piece.color!=='w') return;
     const rect=pieceEl.getBoundingClientRect();
     pointerDrag={pointerId:e.pointerId,from,startX:e.clientX,startY:e.clientY,dragging:false,offsetX:rect.width/2,offsetY:rect.height/2};
-    e.preventDefault();
   });
   document.addEventListener('pointermove', e => {
     if(!pointerDrag || e.pointerId!==pointerDrag.pointerId) return;
@@ -569,6 +568,7 @@
       boardEl.querySelectorAll('.square').forEach(el=>{if(legal.some(m=>m.to===el.dataset.square))el.classList.add('legal');});
     }
     if(pointerDrag.dragging && dragGhost) dragGhost.style.transform='translate3d('+(e.clientX-pointerDrag.offsetX)+'px,'+(e.clientY-pointerDrag.offsetY)+'px,0)';
+    if(pointerDrag.dragging) e.preventDefault();
   },{passive:false});
   document.addEventListener('pointerup', e => {
     if(!pointerDrag || e.pointerId!==pointerDrag.pointerId) return;
