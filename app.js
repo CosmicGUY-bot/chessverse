@@ -310,18 +310,33 @@
     if(item.pvSan) bits.push('Likely continuation to study: '+item.pvSan+'. This is the engine’s principal line, not a forced plan in every position.');
     return bits.join(' ');
   }
+  function returnToGame() {
+    const wrap=boardEl.closest('.board-wrap');
+    const home=document.querySelector('.board-panel');
+    const bottom=document.querySelector('.bottom-player');
+    if(wrap&&home&&bottom) home.insertBefore(wrap,bottom);
+    const workspace=document.querySelector('.workspace');
+    if(workspace) workspace.style.display='';
+    reviewPosition=null; reviewIndex=-1; render();
+    const play=document.getElementById('play');
+    if(play) play.scrollIntoView({behavior:'smooth',block:'start'});
+  }
   function renderReviewDetail(index) {
     const item=reviewResults[index], box=$("review-detail");
     if(!item||!box)return;
     reviewIndex=index; reviewPosition=item.afterFen; render();
-    box.innerHTML='<div class="detail-top"><span class="move-badge '+item.classification.toLowerCase()+'">'+escapeHtml(item.classification)+'</span><b>'+escapeHtml(item.moveNumber)+'. '+escapeHtml(item.san)+'</b><span class="detail-eval">Loss '+item.loss.toFixed(2)+'</span></div>'+
-      '<p>'+escapeHtml(moveExplanation(item))+'</p>'+
-      '<div class="detail-grid"><div><small>Best move</small><strong>'+escapeHtml(item.bestSan)+'</strong></div><div><small>Played move</small><strong>'+escapeHtml(item.san)+'</strong></div><div><small>Best eval</small><strong>'+escapeHtml(item.bestEvalText)+'</strong></div><div><small>After move</small><strong>'+escapeHtml(item.playedEvalText)+'</strong></div></div>'+
-      '<div class="pv-box"><small>TOP ENGINE CANDIDATES</small>'+item.candidates.map((x,i)=>'<strong class="candidate-line"><span>'+(i+1)+'.</span> '+escapeHtml(x.san)+' <em>'+escapeHtml(x.score)+'</em></strong>').join("")+'</div>'+
-      '<div class="pv-box"><small>PRINCIPAL VARIATION</small><strong>'+escapeHtml(item.pvSan||"No line available")+'</strong></div>'+ '<div class="review-nav"><button id="review-prev" '+(index===0?'disabled':'')+'>← Previous</button><span>Move '+(index+1)+' / '+reviewResults.length+'</span><button id="review-next" '+(index===reviewResults.length-1?'disabled':'')+'>Next →</button><button id="review-live">Return to live board</button></div>';
-    $("review-prev").addEventListener('click',()=>renderReviewDetail(index-1));
-    $("review-next").addEventListener('click',()=>renderReviewDetail(index+1));
-    $("review-live").addEventListener('click',()=>{reviewPosition=null;reviewIndex=-1;render();});
+    const tone = item.classification==='Brilliant'?'✨':(['Best','Great','Excellent'].includes(item.classification)?'⭐':(['Mistake','Blunder'].includes(item.classification)?'⚠️':'💡'));
+    box.innerHTML=
+      '<div class="coach-card"><div class="coach-avatar">♟</div><div class="coach-copy"><div class="coach-heading"><b>ChessVerse Coach</b><span class="move-badge '+item.classification.toLowerCase()+'">'+tone+' '+escapeHtml(item.classification)+'</span></div><p>'+escapeHtml(moveExplanation(item))+'</p><small>Move '+(index+1)+' of '+reviewResults.length+' · Eval loss '+item.loss.toFixed(2)+'</small></div></div>'+
+      '<div class="review-selected"><div><small>YOUR MOVE</small><strong>'+escapeHtml(item.san)+'</strong></div><div><small>BEST MOVE</small><strong>'+escapeHtml(item.bestSan)+'</strong></div><div><small>POSITION EVALUATION</small><strong>'+escapeHtml(item.bestEvalText)+' → '+escapeHtml(item.playedEvalText)+'</strong></div></div>'+
+      '<div class="pv-box"><small>WHY THE ENGINE PREFERS IT</small><strong>'+escapeHtml(item.pvSan||'No continuation available at this depth.')+'</strong></div>'+
+      '<div class="pv-box"><small>OTHER CANDIDATE MOVES</small>'+item.candidates.slice(0,3).map((x,i)=>'<strong class="candidate-line"><span>'+(i+1)+'.</span> '+escapeHtml(x.san)+' <em>'+escapeHtml(x.score)+'</em></strong>').join("")+'</div>'+
+      '<div class="review-nav"><button id="review-prev" '+(index===0?'disabled':'')+'>← Previous</button><span>Move '+(index+1)+' / '+reviewResults.length+'</span><button id="review-next" '+(index===reviewResults.length-1?'disabled':'')+'>Next →</button></div>';
+    const prev=$("review-prev"),next=$("review-next");
+    if(prev)prev.addEventListener('click',()=>renderReviewDetail(index-1));
+    if(next)next.addEventListener('click',()=>renderReviewDetail(index+1));
+    const evalValue=$("review-eval-value");
+    if(evalValue)evalValue.textContent=item.playedEvalText;
   }
   function drawReviewArrow() {
     const old=boardEl.querySelector('.review-arrow-layer'); if(old)old.remove();
@@ -351,12 +366,27 @@
     const order=["Brilliant","Great","Best","Excellent","Good","Book","Inaccuracy","Mistake","Blunder"];
     const counts={};order.forEach(x=>counts[x]=0);reviewResults.forEach(x=>counts[x.classification]=(counts[x.classification]||0)+1);
     const average=reviewResults.reduce((s,x)=>s+x.loss,0)/reviewResults.length;
-    out.innerHTML='<div class="review-summary"><div><small>Moves analysed</small><strong>'+reviewResults.length+'</strong></div><div><small>Avg. eval loss</small><strong>'+average.toFixed(2)+'</strong></div><div><small>Best moves</small><strong>'+((counts.Best||0)+(counts.Brilliant||0)+(counts.Great||0))+'</strong></div></div>'+
+    const rows=[];
+    for(let i=0;i<reviewResults.length;i+=2){
+      const w=reviewResults[i],b=reviewResults[i+1];
+      rows.push('<div class="notation-row"><span class="notation-number">'+(Math.floor(i/2)+1)+'.</span>'+
+        '<button class="notation-move '+w.classification.toLowerCase()+'" data-review-index="'+i+'">'+escapeHtml(w.san)+' <i>'+escapeHtml(w.classification)+'</i></button>'+
+        (b?'<button class="notation-move '+b.classification.toLowerCase()+'" data-review-index="'+(i+1)+'">'+escapeHtml(b.san)+' <i>'+escapeHtml(b.classification)+'</i></button>':'<span></span>')+'</div>');
+    }
+    out.innerHTML='<div class="review-topline"><div><span class="review-kicker">CHESSVERSE ANALYSIS</span><h2>Game Review</h2></div><button id="review-exit">← Back to game</button></div>'+
+      '<div class="review-summary"><div><small>Moves analysed</small><strong>'+reviewResults.length+'</strong></div><div><small>Average eval loss</small><strong>'+average.toFixed(2)+'</strong></div><div><small>Strong moves</small><strong>'+((counts.Best||0)+(counts.Brilliant||0)+(counts.Great||0))+'</strong></div></div>'+
       '<div class="review-counts">'+order.filter(x=>counts[x]).map(x=>'<span class="count-chip '+x.toLowerCase()+'">'+x+' <b>'+counts[x]+'</b></span>').join("")+'</div>'+
-      '<div class="review-layout"><div class="review-moves"><h3>Move-by-move review</h3><div class="review-move-list">'+reviewResults.map((x,i)=>'<button class="review-move '+x.classification.toLowerCase()+'" data-review-index="'+i+'"><span>'+escapeHtml(x.moveNumber)+'. '+escapeHtml(x.san)+'</span><b>'+escapeHtml(x.classification)+'</b></button>').join("")+'</div></div><div id="review-detail" class="review-detail"></div></div>'+
-      '<p class="analysis-footnote">Engine labels are ChessVerse estimates based on centipawn loss at the chosen depth. Brilliant and Book use limited local heuristics; they are not official Chess.com labels or a complete opening database.</p>';
+      '<div class="chess-review-layout"><section class="review-board-column"><div class="review-player-label"><span class="mini-avatar">♟</span><span><b>Stockfish 19</b><small>Computer opponent</small></span><em>AI</em></div><div id="review-board-slot"></div><div class="review-player-label review-you"><span class="mini-avatar">♙</span><span><b>You</b><small>Game participant</small></span><em>YOU</em></div><div class="review-board-note">Yellow = played move · Teal = engine suggestion</div></section>'+
+      '<aside class="review-side-column"><section class="review-notation"><div class="review-side-heading"><b>Move list</b><span>'+reviewResults.length+' plies</span></div><div class="notation-list">'+rows.join("")+'</div><div class="review-eval-strip"><span>Position evaluation</span><b id="review-eval-value">Select a move</b></div></section><div id="review-detail" class="review-detail"></div></aside></div>'+
+      '<p class="analysis-footnote">Move labels and explanations are ChessVerse estimates from local Stockfish analysis. The engine can miss strategic ideas at lower depths; use the lines as study guidance.</p>';
+    const wrap=boardEl.closest('.board-wrap'),workspace=document.querySelector('.workspace');
+    if(wrap)$("review-board-slot").appendChild(wrap);
+    if(workspace)workspace.style.display='none';
+    $("review-exit").addEventListener('click',returnToGame);
     out.querySelectorAll("[data-review-index]").forEach(b=>b.addEventListener("click",()=>renderReviewDetail(Number(b.dataset.reviewIndex))));
     renderReviewDetail(0);
+    const analysis=document.querySelector('.analysis');
+    if(analysis)analysis.scrollIntoView({behavior:'smooth',block:'start'});
   }
   async function runReview() {
     if(reviewRunning)return;
@@ -447,6 +477,7 @@
   }
 
   function newGame() {
+    if (document.querySelector('.workspace')?.style.display==='none') returnToGame();
     if (engine && thinking) engine.postMessage('stop');
     game.reset(); reviewPosition=null; reviewIndex=-1; clearSelection(); lastMove=null; thinking=false; pendingPromotion=null; queuedPremove=null; resetClock();
     $('promotion-modal').hidden=true;
