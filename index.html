@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#101a18"><meta name="description" content="ChessVerse — play chess against the computer and review your game.">
+  <title>ChessVerse — Play Chess</title><link rel="stylesheet" href="style.css">
+  <script defer src="https://cdnjs.cloudflare.com/ajax/libs/chess.js/0.10.3/chess.min.js"></script>
+  <script defer src="app.js"></script>
+</head>
+<body>
+<header class="topbar"><a class="brand" href="./"><span class="brand-mark">♞</span> Chess<span>Verse</span></a><nav><a href="#play">Play</a><a href="#analysis">Analysis</a><a href="https://github.com/CosmicGUY-bot/chessverse" target="_blank" rel="noreferrer">GitHub ↗</a></nav></header>
+<main class="shell">
+  <section class="hero"><div><p class="eyebrow">YOUR NEXT MOVE STARTS HERE</p><h1>Think. Play. <em>Improve.</em></h1><p class="sub">A clean chess experience with computer opponents and game review.</p></div><div class="hero-pill"><span class="live-dot"></span> LOCAL GAME</div></section>
+  <section class="workspace" id="play">
+    <div class="board-panel">
+      <div class="playerbar"><div class="avatar">♟</div><div><b>ChessVerse AI</b><small id="ai-status">Computer opponent</small></div><span class="rating" id="ai-level-label">Level 3</span></div>
+      <div class="board-wrap"><div id="board" class="board" role="grid" aria-label="Chess board"></div></div>
+      <div class="playerbar bottom-player"><div class="avatar user-avatar">♙</div><div><b>You</b><small id="turn-status">Your turn — White</small></div><span class="rating">YOU</span></div>
+    </div>
+    <aside class="side-panel">
+      <div class="panel-head"><div><p class="eyebrow">GAME SETUP</p><h2>New game</h2></div><span class="status-chip" id="game-state">READY</span></div>
+      <label for="level">AI difficulty</label><select id="level"><option value="1">Level 1 · Beginner</option><option value="2">Level 2 · Easy</option><option value="3" selected>Level 3 · Casual</option><option value="4">Level 4 · Intermediate</option><option value="5">Level 5 · Advanced</option><option value="6">Level 6 · Expert</option></select>
+      <div class="button-row"><button class="primary" id="new-game">New game</button><button id="flip-board">Flip</button></div>
+      <div class="button-row"><button id="undo">↶ Undo</button><button id="hint">✦ Hint</button></div>
+      <div class="moves-head"><h3>Move history</h3><button class="text-button" id="copy-pgn">Copy PGN</button></div>
+      <div id="moves" class="moves"><p class="empty">Moves will appear here.</p></div>
+      <div class="note" id="notice" aria-live="polite">Choose a square to make your first move.</div>
+    </aside>
+  </section>
+  <section class="analysis" id="analysis"><div class="analysis-title"><div><p class="eyebrow">AFTER THE GAME</p><h2>Game review</h2></div><button id="review" class="primary">Review game</button></div><p class="analysis-intro">Review shows the moves played and the final position. Engine-based move labels and deep explanations are planned for a later analysis module.</p><div id="review-output" class="review-output"><span class="empty">Finish a game or select Review game to see your move list.</span></div></section>
+  <footer>ChessVerse · Built for learning and better chess. <span>© 2026</span></footer>
+</main>
+</body></html>
