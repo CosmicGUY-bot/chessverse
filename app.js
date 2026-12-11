@@ -72,7 +72,7 @@
     }));
     $('turn-status').textContent = game.game_over() ? 'Game finished' : (game.turn() === 'w' ? 'Your turn — White' : 'Black to move');
     $('game-state').textContent = game.game_over() ? 'FINISHED' : (thinking ? 'THINKING' : 'IN PLAY');
-    $('ai-status').textContent = engineFailed ? 'Engine unavailable' : (thinking ? 'Stockfish is thinking…' : 'Stockfish opponent');
+    $('ai-status').textContent = engineFailed ? 'Engine unavailable' : (thinking ? 'Full Stockfish 19 is thinking…' : 'Full Stockfish 19 opponent');
     renderMoves();
   }
   function renderMoves() {
@@ -120,13 +120,13 @@
   }
   function initEngine() {
     try {
-      const workerCode = 'self.Module = { locateFile: function(file) { return "https://cdn.jsdelivr.net/npm/stockfish@19.0.1/bin/" + file; } }; importScripts("https://cdn.jsdelivr.net/npm/stockfish@19.0.1/bin/stockfish-19-lite-single.js");';
+      const workerCode = 'self.Module = { locateFile: function(file) { return "https://cdn.jsdelivr.net/npm/stockfish@19.0.1/bin/" + file; } }; importScripts("https://cdn.jsdelivr.net/npm/stockfish@19.0.2/bin/stockfish-19-single.js");';
       const blob = new Blob([workerCode], {type:'text/javascript'});
       engine = new Worker(URL.createObjectURL(blob));
       engine.onmessage = e => {
         const line = String(e.data || '');
         if (line === 'uciok') engine.postMessage('isready');
-        if (line === 'readyok') { engineReady = true; engineFailed = false; $('ai-status').textContent = 'Stockfish ready'; say('Stockfish engine ready. Make your move.'); }
+        if (line === 'readyok') { engineReady = true; engineFailed = false; $('ai-status').textContent = 'Stockfish ready'; say('Full Stockfish 19 engine ready. Make your move.'); }
         if (line.startsWith('bestmove ')) {
           const uci = line.split(/\s+/)[1];
           if (uci && uci !== '(none)' && thinking) {
@@ -137,7 +137,7 @@
           if (game.game_over()) finish(); else say('Your turn. Stockfish has moved.');
         }
       };
-      engine.onerror = () => { engineFailed = true; engineReady = false; thinking = false; render(); say('Stockfish could not load. Check internet and refresh.'); };
+      engine.onerror = () => { engineFailed = true; engineReady = false; thinking = false; render(); say('Full Stockfish 19 could not load. It downloads about 95 MB; check internet and refresh.'); };
       engine.postMessage('uci');
     } catch (err) { engineFailed = true; say('Could not start Stockfish in this browser.'); }
   }
@@ -146,7 +146,7 @@
     if (!engine || !engineReady) { say('Stockfish is still loading. Please wait a moment.'); return; }
     thinking = true; render();
     engine.postMessage('position fen ' + game.fen());
-    const depth = [3,5,7,9,11,13][level()-1];
+    const depth = [5,8,11,14,17,20][level()-1];
     engine.postMessage('go depth ' + depth);
   }
   function finish() {
