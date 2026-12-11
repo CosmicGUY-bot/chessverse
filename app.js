@@ -297,15 +297,17 @@
   }
   function moveExplanation(item) {
     const bits=[];
-    if(item.captured) bits.push(item.pieceName+' takes the '+item.capturedName+' on '+item.to+'.');
+    if(item.captured) bits.push(item.pieceName+' captures the '+item.capturedName+' on '+item.to+', removing that piece from the board.');
     else bits.push(item.pieceName+' moves from '+item.from+' to '+item.to+'.');
-    if(item.check) bits.push(item.mate?'This is checkmate.':'This gives check and forces the king to respond.');
+    if(item.check) bits.push(item.mate?'This is checkmate: the opposing king has no legal escape.':'This gives check, so the opponent must answer the king threat.');
     if(item.promotion) bits.push('The pawn promotes to a '+item.promotion+'.');
-    if(item.classification==='Brilliant') bits.push('A non-pawn piece is offered as a sacrifice, and the engine continuation keeps a clearly winning advantage. This label is conservative and engine-estimated.');
-    else if(item.loss>100) bits.push('This lets the opponent improve their position substantially. The engine preferred '+item.bestSan+'.');
-    else if(item.loss>25) bits.push('The move leaves a stronger continuation available: '+item.bestSan+'.');
-    else bits.push('The move keeps most of the position’s evaluation.');
-    if(item.pvSan) bits.push('Main continuation: '+item.pvSan+'.');
+    if(item.threatenedBy) bits.push('Caution: the moved piece on '+item.to+' can be captured by the opponent’s '+item.threatenedBy+' in the resulting position.');
+    if(item.classification==='Brilliant') bits.push('This is marked as a possible sacrifice. Treat the label as an engine estimate, not a guarantee.');
+    else if(item.loss>100) bits.push('This move gives up a significant amount of the position’s advantage. The stronger engine choice was '+item.bestSan+'.');
+    else if(item.loss>25) bits.push('A more accurate continuation was available: '+item.bestSan+'.');
+    else if(item.captured) bits.push('The capture changes the material balance; check the candidate lines below for the follow-up.');
+    else bits.push('The engine evaluation stays close to its preferred continuation at this analysis depth.');
+    if(item.pvSan) bits.push('Likely continuation to study: '+item.pvSan+'. This is the engine’s principal line, not a forced plan in every position.');
     return bits.join(' ');
   }
   function renderReviewDetail(index) {
@@ -393,13 +395,15 @@
         const targetPiece=after.get(mv.to);
         const captureThreat=!!targetPiece&&pieceValue[targetPiece.type]>=3&&after.moves({verbose:true}).some(x=>x.to===mv.to&&x.captured);
         const sacrifice=captureThreat && mv.piece!=='p' && bestScore>=150 && loss<=25;
+        const opponentCapture=after.moves({verbose:true}).find(x=>x.to===mv.to&&x.captured);
+        const threatenedBy=opponentCapture?({p:'pawn',n:'knight',b:'bishop',r:'rook',q:'queen',k:'king'})[after.get(opponentCapture.from)?.type]||'piece':'';
         const book=isBookMove(prefix,uci);
         const classification=moveClass(loss,legalCount,sacrifice,book);
         const pv=bestInfo?.pv||"";
         reviewResults.push({
           moveNumber:(Math.floor(i/2)+1)+(mv.color==="b"?"…":""),
           san:mv.san, color:mv.color, uci, bestUci, bestSan:bestMove?bestMove.san:"Unavailable",
-          beforeFen:fen, afterFen:after.fen(), from:mv.from, to:mv.to, pieceName:({p:'Pawn',n:'Knight',b:'Bishop',r:'Rook',q:'Queen',k:'King'})[mv.piece], captured:mv.captured||'', capturedName:mv.captured?({p:'pawn',n:'knight',b:'bishop',r:'rook',q:'queen',k:'king'})[mv.captured]:'', check:!!mv.san.match(/[+#]/), mate:mv.san.includes('#'), promotion:mv.promotion||'',
+          beforeFen:fen, afterFen:after.fen(), from:mv.from, to:mv.to, threatenedBy, pieceName:({p:'Pawn',n:'Knight',b:'Bishop',r:'Rook',q:'Queen',k:'King'})[mv.piece], captured:mv.captured||'', capturedName:mv.captured?({p:'pawn',n:'knight',b:'bishop',r:'rook',q:'queen',k:'king'})[mv.captured]:'', check:!!mv.san.match(/[+#]/), mate:mv.san.includes('#'), promotion:mv.promotion||'',
           loss,classification,pvSan:pvSan(fen,pv),
           candidates:Object.keys(best.info).sort((a,b)=>Number(a)-Number(b)).map(k=>{const x=best.info[k],n=scoreNumber(x);return {san:pvSan(fen,x.pv),score:x.type==="mate"?"Mate "+x.value:(n>=0?"+":"")+n.toFixed(2)};}),
           bestEvalText:bestInfo?(bestInfo.type==="mate"?"Mate "+bestInfo.value:(bestScore>=0?"+":"")+bestScore.toFixed(2)):"—",
@@ -458,7 +462,7 @@
       }
     };
     engine.addEventListener('message',handler);
-    engine.postMessage('position fen '+game.fen()); engine.postMessage('go depth '+Math.max(8, [3,5,7,9,11,13][level()-1]));
+    engine.postMessage('position fen '+game.fen()); engine.postMessage('go depth 20');
   });
   $('copy-pgn').addEventListener('click',async()=>{try{await navigator.clipboard.writeText(game.pgn());say('PGN copied.');}catch(e){say('Clipboard unavailable in this browser.');}});
   $('review').addEventListener('click',runReview);
