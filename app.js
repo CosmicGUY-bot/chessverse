@@ -139,7 +139,7 @@
   }
   function initEngine() {
     try {
-      engine = new Worker('./stockfish-worker.js?v=sf1901-fallback2');
+      engine = new Worker('./stockfish-worker.js?v=sf1901-wasmfix1');
       engineReady = false;
       engineFailed = false;
       $('ai-status').textContent = 'Loading Stockfish…';
