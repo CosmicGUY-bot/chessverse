@@ -5,6 +5,7 @@
   <meta name="theme-color" content="#101a18"><meta name="description" content="ChessVerse — play chess against the computer and review your game.">
   <title>ChessVerse — Play Chess</title><link rel="stylesheet" href="style.css">
   <script defer src="https://cdnjs.cloudflare.com/ajax/libs/chess.js/0.10.3/chess.min.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.50.0/dist/umd/supabase.js"></script>
   <script defer src="app.js"></script>
 </head>
 <body>
@@ -19,7 +20,15 @@
     </div>
     <aside class="side-panel">
       <div class="panel-head"><div><p class="eyebrow">GAME SETUP</p><h2>New game</h2></div><span class="status-chip" id="game-state">READY</span></div>
-      <label for="game-mode">Game mode</label><select id="game-mode"><option value="ai" selected>Player vs Computer</option><option value="pvp">Player vs Player · Local</option></select>
+      <label for="game-mode">Game mode</label><select id="game-mode"><option value="ai" selected>Player vs Computer</option><option value="pvp">Player vs Player · Local</option><option value="online">Online · 1 vs 1</option></select>
+      <section class="online-panel" id="online-panel" hidden>
+        <div class="online-head"><b>ChessVerse Online</b><span id="online-connection" class="online-state">Connecting…</span></div>
+        <div id="online-account" class="online-account">Sign in to save your profile and game history.</div>
+        <div class="online-actions"><button id="google-signin" class="google-button">Continue with Google</button><button id="google-signout" hidden>Sign out</button></div>
+        <button id="find-match" class="primary online-find" disabled>Find an opponent</button>
+        <div id="online-message" class="online-message" aria-live="polite">Sign in to play online.</div>
+        <div class="online-history"><div class="online-history-head"><b>Recent games</b><button id="refresh-history" class="text-button">Refresh</button></div><div id="online-history-list" class="online-history-list"><span class="empty">Your completed online games will appear here.</span></div></div>
+      </section>
       <label for="level">AI difficulty</label><select id="level"><option value="1">Level 1 · Beginner</option><option value="2">Level 2 · Easy</option><option value="3" selected>Level 3 · Casual</option><option value="4">Level 4 · Intermediate</option><option value="5">Level 5 · Advanced</option><option value="6">Level 6 · Expert</option></select>
       <label for="time-control">Time control</label><select id="time-control"><option value="3+0">3 min · No increment</option><option value="5+0" selected>5 min · No increment</option><option value="10+0">10 min · No increment</option><option value="3+2">3 min · +2 sec increment</option><option value="5+3">5 min · +3 sec increment</option><option value="10+5">10 min · +5 sec increment</option><option value="custom">Custom</option></select>
       <div class="custom-time-controls" id="custom-time-controls" hidden><label for="custom-minutes">Your time (minutes)</label><input id="custom-minutes" type="number" min="1" max="180" step="1" value="5"><label for="custom-increment">Increment per move (seconds)</label><input id="custom-increment" type="number" min="0" max="600" step="1" value="0"><small>Set increment to 0 for no extra time.</small></div>
