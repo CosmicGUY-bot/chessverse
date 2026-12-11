@@ -84,9 +84,9 @@
     const {data:row,error}=await sb.from('games').select('*').eq('id',onlineGameId).maybeSingle();
     if(error||!row)return;
     const {data:moves}=await sb.from('game_moves').select('ply,uci,san,fen_after').eq('game_id',onlineGameId).order('ply',{ascending:true});
-    const fresh=new Chess();
-    (moves||[]).forEach(m=>{try{fresh.move({from:m.uci.slice(0,2),to:m.uci.slice(2,4),promotion:m.uci[4]||'q'});}catch(e){}});
-    game.load(fresh.fen());
+    game.reset();
+    (moves||[]).forEach(m=>{try{game.move({from:m.uci.slice(0,2),to:m.uci.slice(2,4),promotion:m.uci[4]||'q'});}catch(e){}});
+    onlineGameStatus=row.status;
     const history=game.history({verbose:true});lastMove=history.length?history[history.length-1]:null;
     clearSelection();queuedPremoves=[];
     if(row.status==='completed'){stopClock();onlineSay('Game finished · '+(row.result||'completed').replace('_',' '));}
@@ -123,7 +123,7 @@
     finally{onlineBusy=false;syncOnlinePanel();}
   }
   async function onlineCommitMove(from,to,promotion){
-    if(onlineBusy||!onlineGameId||!onlineUser||!onlineSide)return;
+    if(onlineBusy||!onlineGameId||!onlineUser||!onlineSide||onlineGameStatus!=='active')return;
     const myTurn=onlineSide==='white'?'w':'b';
     if(game.turn()!==myTurn){onlineSay('Wait for your opponent to move.');return;}
     const test=new Chess(game.fen()),move=test.move({from,to,promotion:promotion||'q'});
@@ -352,6 +352,7 @@
     });
   }
   function commitMove(from,to,promotion) {
+    if(gameMode==='online'){onlineCommitMove(from,to,promotion);return;}
     if(!clockStarted) startClock();
     const move = game.move({from,to,promotion:promotion || 'q'});
     clearSelection();
