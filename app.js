@@ -22,6 +22,41 @@
   let engineFailed = false;
 
   function say(message) { $('notice').textContent = message; }
+
+  let soundEnabled = localStorage.getItem('chessverse-sound') !== 'off';
+  let audioContext = null;
+  function syncSoundButton() {
+    const b=$('sound-toggle');
+    if(b){b.textContent='♪ Sound: '+(soundEnabled?'On':'Off');b.setAttribute('aria-pressed',String(soundEnabled));}
+  }
+  function playTone(freq, start, duration, type='sine', volume=0.045) {
+    if(!soundEnabled)return;
+    try{
+      const Ctx=window.AudioContext||window.webkitAudioContext;
+      if(!Ctx)return;
+      if(!audioContext)audioContext=new Ctx();
+      if(audioContext.state==='suspended')audioContext.resume();
+      const osc=audioContext.createOscillator(), gain=audioContext.createGain();
+      osc.type=type;osc.frequency.setValueAtTime(freq,audioContext.currentTime+start);
+      gain.gain.setValueAtTime(0.0001,audioContext.currentTime+start);
+      gain.gain.exponentialRampToValueAtTime(volume,audioContext.currentTime+start+0.012);
+      gain.gain.exponentialRampToValueAtTime(0.0001,audioContext.currentTime+start+duration);
+      osc.connect(gain);gain.connect(audioContext.destination);
+      osc.start(audioContext.currentTime+start);osc.stop(audioContext.currentTime+start+duration+0.02);
+    }catch(e){}
+  }
+  function playMoveSound(move) {
+    if(!soundEnabled||!move)return;
+    if(move.san&&move.san.includes('#')){playTone(523,0,.12,'triangle',.055);playTone(659,.13,.15,'triangle',.055);playTone(784,.29,.24,'triangle',.06);return;}
+    if(move.san&&move.san.includes('+')){playTone(740,0,.11,'sine',.045);playTone(880,.1,.12,'sine',.04);return;}
+    if(move.flags&&move.flags.includes('k')||move.flags&&move.flags.includes('q')){playTone(460,0,.1,'triangle');playTone(620,.1,.12,'triangle');return;}
+    if(move.captured){playTone(245,0,.09,'triangle',.06);playTone(185,.07,.12,'sine',.04);return;}
+    playTone(410,0,.055,'triangle',.035);playTone(560,.025,.07,'sine',.025);
+  }
+  function playEndSound(draw=false) {
+    if(draw){playTone(440,0,.16,'sine');playTone(370,.17,.24,'sine');}
+    else {playTone(523,0,.12,'triangle');playTone(659,.12,.13,'triangle');playTone(784,.25,.3,'triangle');}
+  }
   function level() { return Number($('level').value); }
   function coords() {
     const ranks = flipped ? [1,2,3,4,5,6,7,8] : [8,7,6,5,4,3,2,1];
@@ -92,7 +127,7 @@
   function resetClock() { stopClock(); const opt=$('time-control').value.split('+'); whiteMs=blackMs=Number(opt[0])*60000; incrementMs=Number(opt[1])*1000; clockStarted=false; clockExpired=false; lastTick=0; }
   function startClock() { if(clockStarted||clockExpired) return; clockStarted=true; lastTick=Date.now(); clockTimer=setInterval(()=>{ const now=Date.now(), elapsed=now-lastTick; lastTick=now; if(game.turn()==='w') whiteMs-=elapsed; else blackMs-=elapsed; if(whiteMs<=0||blackMs<=0){ whiteMs=Math.max(0,whiteMs); blackMs=Math.max(0,blackMs); clockExpired=true; stopClock(); if(engine&&thinking) engine.postMessage('stop'); thinking=false; say(whiteMs===0?'Time out — Stockfish wins.':'Time out — you win!'); $('game-state').textContent='TIME OUT'; render(); return; } if($('white-clock')) $('white-clock').textContent=fmt(whiteMs); if($('black-clock')) $('black-clock').textContent=fmt(blackMs); },250); }
   function addIncrement(color) { if(color==='w') whiteMs+=incrementMs; else blackMs+=incrementMs; }
-  function executePremove() { if(!queuedPremove || game.turn()!=='w' || game.game_over() || clockExpired) return; const p=queuedPremove; queuedPremove=null; const m=game.move({from:p.from,to:p.to,promotion:'q'}); if(m){ lastMove=m; clearSelection(); addIncrement('w'); render(); if(game.game_over()) finish(); else window.setTimeout(aiMove,100); } else { say('Premove was not legal in the new position.'); render(); } }
+  function executePremove() { if(!queuedPremove || game.turn()!=='w' || game.game_over() || clockExpired) return; const p=queuedPremove; queuedPremove=null; const m=game.move({from:p.from,to:p.to,promotion:'q'}); if(m){ lastMove=m; playMoveSound(m); clearSelection(); addIncrement('w'); render(); if(game.game_over()) finish(); else window.setTimeout(aiMove,100); } else { say('Premove was not legal in the new position.'); render(); } }
   function onSquare(sq) {
     if (game.game_over() || clockExpired || pendingPromotion) return;
     if ((thinking || game.turn() !== 'w') && premoveMode) {
@@ -133,7 +168,7 @@
     const move = game.move({from,to,promotion:promotion || 'q'});
     clearSelection();
     if (!move) { render(); return; }
-    lastMove = move; addIncrement('w'); render();
+    lastMove = move; playMoveSound(move); addIncrement('w'); render();
     if (game.game_over()) { finish(); return; }
     window.setTimeout(aiMove, 120);
   }
@@ -166,7 +201,7 @@
           const uci = line.split(/\s+/)[1];
           if (uci && uci !== '(none)' && thinking) {
             const move = game.move({from:uci.slice(0,2),to:uci.slice(2,4),promotion:uci[4] || 'q'});
-            if (move) { lastMove = move; addIncrement('b'); }
+            if (move) { lastMove = move; playMoveSound(move); addIncrement('b'); }
           }
           thinking = false; render();
           if (game.game_over()) finish(); else { say('Your turn. Stockfish has moved.'); executePremove(); }
@@ -187,7 +222,7 @@
   function finish() {
     stopClock();
     const msg = game.in_checkmate() ? (game.turn()==='w' ? 'Checkmate — Stockfish wins.' : 'Checkmate — you win!') : game.in_draw() ? 'Draw game.' : 'Game over.';
-    say(msg); $('ai-status').textContent = 'Game complete'; render();
+    say(msg); playEndSound(game.in_checkmate()); $('ai-status').textContent = 'Game complete'; render();
   }
 
   let reviewWorker = null, reviewResults = [], reviewRunning = false;
@@ -368,6 +403,7 @@
     render();
   }
   $('new-game').addEventListener('click',newGame);
+  if($('sound-toggle')) $('sound-toggle').addEventListener('click',()=>{soundEnabled=!soundEnabled;localStorage.setItem('chessverse-sound',soundEnabled?'on':'off');syncSoundButton();if(soundEnabled)playTone(560,0,.09,'triangle');say(soundEnabled?'Move sounds enabled.':'Move sounds muted.');});
   $('time-control').addEventListener('change',()=>{resetClock();render();say('Time control updated. Start a new game to use it.');});
   $('premove-toggle').addEventListener('click',()=>{premoveMode=!premoveMode;if(!premoveMode){queuedPremove=null;clearSelection();}render();say(premoveMode?'Premove enabled. During Stockfish thinking, select your piece and destination.':'Premove disabled.');});
   $('flip-board').addEventListener('click',()=>{flipped=!flipped;render();});
@@ -401,5 +437,5 @@
   $('level').addEventListener('change',()=>{ $('ai-level-label').textContent='Level '+level(); say('Stockfish search depth updated for the next move.'); });
   $('cancel-promotion').addEventListener('click',()=>{pendingPromotion=null;$('promotion-modal').hidden=true;clearSelection();render();});
   $('ai-level-label').textContent='Level '+level();
-  resetClock(); initEngine(); render();
+  syncSoundButton(); resetClock(); initEngine(); render();
 })();
