@@ -24,6 +24,126 @@
   let whiteMs = 300000, blackMs = 300000, incrementMs = 0, clockStarted = false, clockTimer = null, lastTick = 0, clockExpired = false;
   let engineFailed = false;
 
+
+  // ChessVerse Online: Supabase Auth, matchmaking, move persistence and live sync.
+  const SUPABASE_URL = 'https://ilmsfsdqfbjhvnsdpjht.supabase.co';
+  const SUPABASE_KEY = 'sb_publishable_JLl7RqvEu8f7dURZg5r-Kw_WyMNJLPf';
+  const sb = window.supabase?.createClient ? window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY) : null;
+  let onlineUser=null, onlineProfile=null, onlineGameId=null, onlineSide=null, onlineChannel=null, onlineBusy=false;
+  const onlinePanel=$('online-panel');
+  function onlineSay(message){ if($('online-message')) $('online-message').textContent=message; }
+  function syncOnlinePanel(){
+    if(onlinePanel) onlinePanel.hidden=gameMode!=='online';
+    if($('google-signin')) $('google-signin').hidden=!!onlineUser;
+    if($('google-signout')) $('google-signout').hidden=!onlineUser;
+    if($('find-match')) $('find-match').disabled=!onlineUser||onlineBusy||!sb;
+    if($('online-account')) $('online-account').textContent=onlineUser ? ('Signed in as '+(onlineProfile?.username||onlineUser.email||'ChessVerse player')) : 'Sign in to save your profile and game history.';
+    if($('online-connection')) $('online-connection').textContent=sb?'Backend connected':'Backend unavailable';
+  }
+  async function refreshOnlineProfile(){
+    if(!sb||!onlineUser)return;
+    const {data,error}=await sb.from('profiles').select('*').eq('id',onlineUser.id).maybeSingle();
+    if(!error) onlineProfile=data;
+  }
+  async function refreshOnlineHistory(){
+    if(!sb||!onlineUser||!$('online-history-list'))return;
+    const {data,error}=await sb.from('games').select('id,white_player_id,black_player_id,status,result,finish_reason,created_at,finished_at,time_control').or('white_player_id.eq.'+onlineUser.id+',black_player_id.eq.'+onlineUser.id).eq('status','completed').order('finished_at',{ascending:false}).limit(12);
+    if(error){$('online-history-list').textContent='Could not load game history.';return;}
+    if(!data?.length){$('online-history-list').innerHTML='<span class="empty">No completed online games yet.</span>';return;}
+    $('online-history-list').innerHTML=data.map(g=>{
+      const mineWhite=g.white_player_id===onlineUser.id;
+      const won=(g.result==='white_win'&&mineWhite)||(g.result==='black_win'&&!mineWhite);
+      const draw=g.result==='draw';
+      return '<div class="history-item"><span class="history-result '+(won?'won':draw?'draw':'lost')+'">'+(won?'WIN':draw?'DRAW':'LOSS')+'</span><span>'+escapeHtml(g.time_control||'Chess')+' · '+escapeHtml(g.finish_reason||'Completed')+'</span><small>'+new Date(g.finished_at||g.created_at).toLocaleDateString()+'</small></div>';
+    }).join('');
+  }
+  async function initOnlineAuth(){
+    if(!sb){syncOnlinePanel();onlineSay('Could not load the Supabase client. Refresh the page.');return;}
+    try{
+      const {data}=await sb.auth.getSession(); onlineUser=data.session?.user||null;
+      if(onlineUser){await refreshOnlineProfile();await refreshOnlineHistory();}
+      sb.auth.onAuthStateChange(async(_event,session)=>{
+        onlineUser=session?.user||null;onlineProfile=null;
+        if(onlineUser){await refreshOnlineProfile();await refreshOnlineHistory();}
+        else {leaveOnlineChannel();onlineGameId=null;onlineSide=null;}
+        syncOnlinePanel();
+      });
+      syncOnlinePanel();
+      onlineSay(onlineUser?'You are signed in. Find an opponent when ready.':'Sign in with Google to play online.');
+    }catch(e){onlineSay('Authentication could not be initialized: '+e.message);}
+  }
+  async function googleSignIn(){
+    if(!sb)return;
+    const {error}=await sb.auth.signInWithOAuth({provider:'google',options:{redirectTo:location.href}});
+    if(error)onlineSay('Google sign-in is not configured yet: '+error.message);
+  }
+  async function googleSignOut(){if(sb){await sb.auth.signOut();onlineSay('Signed out.');}}
+  function leaveOnlineChannel(){if(sb&&onlineChannel){sb.removeChannel(onlineChannel);onlineChannel=null;}}
+  async function syncOnlineGame(){
+    if(!sb||!onlineGameId)return;
+    const {data:row,error}=await sb.from('games').select('*').eq('id',onlineGameId).maybeSingle();
+    if(error||!row)return;
+    const {data:moves}=await sb.from('game_moves').select('ply,uci,san,fen_after').eq('game_id',onlineGameId).order('ply',{ascending:true});
+    const fresh=new Chess();
+    (moves||[]).forEach(m=>{try{fresh.move({from:m.uci.slice(0,2),to:m.uci.slice(2,4),promotion:m.uci[4]||'q'});}catch(e){}});
+    game.load(fresh.fen());
+    const history=game.history({verbose:true});lastMove=history.length?history[history.length-1]:null;
+    clearSelection();queuedPremoves=[];
+    if(row.status==='completed'){stopClock();onlineSay('Game finished · '+(row.result||'completed').replace('_',' '));}
+    else onlineSay(row.status==='waiting'?'Waiting for an opponent…':(game.turn()===(onlineSide==='white'?'w':'b')?'Your turn.':'Opponent to move.'));
+    render();
+    if(row.status==='completed') refreshOnlineHistory();
+  }
+  function watchOnlineGame(){
+    leaveOnlineChannel();
+    if(!sb||!onlineGameId)return;
+    onlineChannel=sb.channel('chessverse-game-'+onlineGameId)
+      .on('postgres_changes',{event:'*',schema:'public',table:'games',filter:'id=eq.'+onlineGameId},()=>syncOnlineGame())
+      .on('postgres_changes',{event:'INSERT',schema:'public',table:'game_moves',filter:'game_id=eq.'+onlineGameId},()=>syncOnlineGame())
+      .subscribe();
+  }
+  async function findOnlineMatch(){
+    if(!sb||!onlineUser||onlineBusy)return;
+    onlineBusy=true;syncOnlinePanel();onlineSay('Finding an opponent…');
+    try{
+      const tc=$('time-control').value==='custom' ? (Math.min(180,Math.max(1,Number($('custom-minutes').value)||5))+'+'+Math.min(600,Math.max(0,Number($('custom-increment').value)||0))) : $('time-control').value;
+      const {data,error}=await sb.rpc('find_or_create_chess_match',{p_time_control:tc});
+      if(error)throw error;
+      onlineGameId=typeof data==='string'?data:(Array.isArray(data)?data[0]:data?.id);
+      if(!onlineGameId)throw new Error('Matchmaking did not return a game ID.');
+      const {data:row,error:loadError}=await sb.from('games').select('*').eq('id',onlineGameId).single();
+      if(loadError)throw loadError;
+      onlineSide=row.white_player_id===onlineUser.id?'white':'black';
+      gameMode='online';$('game-mode').value='online';flipped=onlineSide==='black';
+      reviewPosition=null;reviewResults=[];resetClock();
+      await syncOnlineGame();watchOnlineGame();
+      onlineSay(row.status==='waiting'?'Match created. Waiting for an opponent…':'Opponent found! You are playing '+onlineSide+'.');
+      say('Online match ready. '+(onlineSide==='white'?'You play White.':'You play Black.'));
+    }catch(e){onlineSay('Could not find a match: '+e.message);}
+    finally{onlineBusy=false;syncOnlinePanel();}
+  }
+  async function onlineCommitMove(from,to,promotion){
+    if(onlineBusy||!onlineGameId||!onlineUser||!onlineSide)return;
+    const myTurn=onlineSide==='white'?'w':'b';
+    if(game.turn()!==myTurn){onlineSay('Wait for your opponent to move.');return;}
+    const test=new Chess(game.fen()),move=test.move({from,to,promotion:promotion||'q'});
+    if(!move)return;
+    onlineBusy=true;syncOnlinePanel();
+    try{
+      const nextPly=game.history().length+1;
+      const {error}=await sb.rpc('submit_chess_move',{p_game_id:onlineGameId,p_expected_ply:nextPly,p_san:move.san,p_uci:move.from+move.to+(move.promotion||''),p_fen_after:test.fen(),p_pgn:test.pgn(),p_clock_ms:null});
+      if(error)throw error;
+      const applied=game.move({from,to,promotion:promotion||'q'});
+      lastMove=applied;playMoveSound(applied);clearSelection();renderAnimatedMove(applied);
+      if(game.game_over()){
+        const result=game.in_checkmate()?(game.turn()==='w'?'black_win':'white_win'):'draw';
+        await sb.rpc('finish_chess_game',{p_game_id:onlineGameId,p_result:result,p_reason:game.in_checkmate()?'checkmate':'draw'});
+      }
+      onlineSay(game.game_over()?'Game finished.':(game.turn()===myTurn?'Your turn.':'Move sent. Waiting for opponent…'));
+    }catch(e){onlineSay('Move was not saved: '+e.message);await syncOnlineGame();}
+    finally{onlineBusy=false;syncOnlinePanel();}
+  }
+
   function say(message) { $('notice').textContent = message; }
 
   let soundEnabled = localStorage.getItem('chessverse-sound') !== 'off';
@@ -137,17 +257,17 @@
       });
       boardEl.appendChild(btn);
     }));
-    $('turn-status').textContent = reviewPosition ? 'Reviewing move '+(reviewIndex+1) : (game.game_over() ? 'Game finished' : (gameMode==='pvp' ? (game.turn()==='w'?'White to move':'Black to move') : (game.turn() === 'w' ? 'Your turn — White' : 'Stockfish to move')));
+    $('turn-status').textContent = reviewPosition ? 'Reviewing move '+(reviewIndex+1) : (game.game_over() ? 'Game finished' : (gameMode==='pvp' ? (game.turn()==='w'?'White to move':'Black to move') : gameMode==='online' ? (game.turn()===(onlineSide==='white'?'w':'b')?'Your turn — '+(onlineSide==='white'?'White':'Black'):'Opponent to move') : (game.turn() === 'w' ? 'Your turn — White' : 'Stockfish to move')));
     const bars=document.querySelectorAll('.playerbar b');
     const smalls=document.querySelectorAll('.playerbar small');
-    if(bars[0])bars[0].textContent=gameMode==='pvp'?'White':'ChessVerse AI';
-    if(smalls[0])smalls[0].textContent=gameMode==='pvp'?'Player 1':'Computer opponent';
-    if(bars[1])bars[1].textContent=gameMode==='pvp'?'Black':'You';
-    if(smalls[1])smalls[1].textContent=gameMode==='pvp'?'Player 2':'Player';
+    if(bars[0])bars[0].textContent=gameMode==='pvp'?'White':gameMode==='online'?(onlineSide==='white'?'You · White':'Opponent · White'):'ChessVerse AI';
+    if(smalls[0])smalls[0].textContent=gameMode==='pvp'?'Player 1':gameMode==='online'?'Online match':'Computer opponent';
+    if(bars[1])bars[1].textContent=gameMode==='pvp'?'Black':gameMode==='online'?(onlineSide==='black'?'You · Black':'Opponent · Black'):'You';
+    if(smalls[1])smalls[1].textContent=gameMode==='pvp'?'Player 2':gameMode==='online'?'Online opponent':'Player';
     $('game-state').textContent = reviewPosition ? 'REVIEW' : (game.game_over() ? 'FINISHED' : (thinking ? 'THINKING' : 'IN PLAY'));
     $('ai-status').textContent = gameMode==='pvp' ? 'Two local players' : (engineFailed ? 'Engine unavailable' : (thinking ? 'Stockfish is thinking…' : 'Stockfish 19 Lite opponent'));
-    if($('ai-level-label'))$('ai-level-label').textContent=gameMode==='pvp'?'P1':'Level '+level();
-    const bottomRating=document.querySelector('.bottom-player .rating');if(bottomRating)bottomRating.textContent=gameMode==='pvp'?'P2':'YOU';
+    if($('ai-level-label'))$('ai-level-label').textContent=gameMode==='pvp'?'P1':gameMode==='online'?'ONLINE':'Level '+level();
+    const bottomRating=document.querySelector('.bottom-player .rating');if(bottomRating)bottomRating.textContent=gameMode==='pvp'?'P2':gameMode==='online'?'ONLINE':'YOU';
     if ($('white-clock')) { $('white-clock').textContent = fmt(whiteMs); $('black-clock').textContent = fmt(blackMs); }
     if ($('premove-toggle')) $('premove-toggle').textContent = 'Premove: ' + (premoveMode ? 'On' : 'Off');
     renderMoves();
@@ -207,13 +327,13 @@
     const p = game.get(sq);
     if(p && p.color!==game.turn()){clearSelection();render();return;}
     if (selected && legal.some(m => m.to === sq)) { attemptMove(selected, sq); return; }
-    if (p && p.color === 'w') { selected = sq; legal = game.moves({square:sq, verbose:true}); }
+    if (p && (gameMode==='pvp' ? p.color===game.turn() : gameMode==='online' ? p.color===(onlineSide==='white'?'w':'b') : p.color==='w')) { selected = sq; legal = game.moves({square:sq, verbose:true}); }
     else clearSelection();
     render();
   }
   function attemptMove(from, to) {
     if (gameMode==='ai' && (thinking || game.turn() !== 'w') && premoveMode) { queuePremove(from,to); return; }
-    if ((gameMode==='ai' && (thinking || game.turn() !== 'w')) || game.game_over() || clockExpired) return;
+    if ((gameMode==='ai' && (thinking || game.turn() !== 'w')) || (gameMode==='online' && (!onlineGameId || onlineBusy || game.turn()!==(onlineSide==='white'?'w':'b'))) || game.game_over() || clockExpired) return;
     const candidates = game.moves({square:from, verbose:true}).filter(m => m.to === to);
     if (!candidates.length) { clearSelection(); render(); return; }
     const promotes = candidates.some(m => m.flags && m.flags.indexOf('p') !== -1);
@@ -578,7 +698,7 @@
   function newGame() {
     if (document.querySelector('.workspace')?.style.display==='none') returnToGame();
     if (engine && thinking) engine.postMessage('stop');
-    gameMode=$('game-mode')?.value||'ai';
+    gameMode=$('game-mode')?.value||'ai';\n    if(gameMode==='online'){thinking=false;clearSelection();render();syncOnlinePanel();onlineSay(onlineUser?'Choose Find an opponent to start.':'Sign in with Google first.');return;}
     thinking=false; premoveMode=false; queuedPremoves=[];
     game.reset(); reviewPosition=null; reviewIndex=-1; clearSelection(); lastMove=null; thinking=false; pendingPromotion=null; queuedPremoves=[]; resetClock();
     $('promotion-modal').hidden=true;
@@ -588,7 +708,7 @@
   }
   // Pointer-based drag: avoids unreliable native HTML5 drag behaviour and supports trackpads/touch.
   boardEl.addEventListener('pointerdown', e => {
-    if (reviewPosition || (gameMode==='ai' && (!premoveMode) && (thinking || game.turn() !== 'w')) || game.game_over() || clockExpired) return;
+    if (reviewPosition || (gameMode==='ai' && (!premoveMode) && (thinking || game.turn() !== 'w')) || (gameMode==='online' && (!onlineGameId || onlineBusy || game.turn()!==(onlineSide==='white'?'w':'b'))) || game.game_over() || clockExpired) return;
     const squareEl=e.target.closest('.square');
     const pieceEl=e.target.closest('.piece');
     if(!squareEl || !pieceEl) return;
@@ -634,7 +754,7 @@
     }
   });
   document.addEventListener('pointercancel',()=>{pointerDrag=null;if(dragGhost){dragGhost.remove();dragGhost=null;}clearSelection();render();});
-  $('new-game').addEventListener('click',newGame);
+  $('new-game').addEventListener('click',newGame);\n  if($('google-signin'))$('google-signin').addEventListener('click',googleSignIn);\n  if($('google-signout'))$('google-signout').addEventListener('click',googleSignOut);\n  if($('find-match'))$('find-match').addEventListener('click',findOnlineMatch);\n  if($('refresh-history'))$('refresh-history').addEventListener('click',refreshOnlineHistory);
   if($('game-mode'))$('game-mode').addEventListener('change',newGame);
   if($('sound-toggle')) $('sound-toggle').addEventListener('click',()=>{soundEnabled=!soundEnabled;localStorage.setItem('chessverse-sound',soundEnabled?'on':'off');syncSoundButton();if(soundEnabled)playTone(560,0,.09,'triangle');say(soundEnabled?'Move sounds enabled.':'Move sounds muted.');});
   function syncCustomTimeControls(){const show=$('time-control').value==='custom';$('custom-time-controls').hidden=!show;resetClock();render();say('Time control updated. Start a new game to use it.');}
@@ -672,5 +792,5 @@
   $('level').addEventListener('change',()=>{ $('ai-level-label').textContent='Level '+level(); say('Stockfish search depth updated for the next move.'); });
   $('cancel-promotion').addEventListener('click',()=>{pendingPromotion=null;$('promotion-modal').hidden=true;clearSelection();render();});
   $('ai-level-label').textContent='Level '+level();
-  syncSoundButton(); resetClock(); initEngine(); render();
+  syncSoundButton(); resetClock(); initEngine(); initOnlineAuth(); render(); syncOnlinePanel();
 })();
