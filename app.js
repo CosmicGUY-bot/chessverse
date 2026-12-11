@@ -153,6 +153,13 @@
       }, 20000);
       engine.onmessage = e => {
         const line = String(e.data || '');
+        if (line.startsWith('CHESSVERSE_ENGINE_LOAD_ERROR:')) {
+          window.clearTimeout(loadTimeout);
+          engineFailed = true; engineReady = false; thinking = false;
+          $('ai-status').textContent = 'Engine unavailable';
+          say('Stockfish worker error: ' + line.replace('CHESSVERSE_ENGINE_LOAD_ERROR:','').trim());
+          render(); return;
+        }
         if (line === 'uciok') engine.postMessage('isready');
         if (line === 'readyok') { window.clearTimeout(loadTimeout); engineReady = true; engineFailed = false; $('ai-status').textContent = 'Stockfish ready'; say('Stockfish 19 Lite engine ready. Make your move.'); render(); }
         if (line.startsWith('bestmove ')) {
@@ -165,7 +172,7 @@
           if (game.game_over()) finish(); else { say('Your turn. Stockfish has moved.'); executePremove(); }
         }
       };
-      engine.onerror = () => { engineFailed = true; engineReady = false; thinking = false; render(); say('Stockfish could not load. Check your internet connection, then refresh the page.'); };
+      engine.onerror = event => { window.clearTimeout(loadTimeout); engineFailed = true; engineReady = false; thinking = false; render(); say('Stockfish worker failed: ' + (event && event.message ? event.message : 'script or WASM could not be loaded.')); };
       engine.postMessage('uci');
     } catch (err) { engineFailed = true; say('Could not start Stockfish in this browser.'); }
   }
