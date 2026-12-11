@@ -170,6 +170,7 @@
     engine.postMessage('go depth ' + depth);
   }
   function finish() {
+    stopClock();
     const msg = game.in_checkmate() ? (game.turn()==='w' ? 'Checkmate — Stockfish wins.' : 'Checkmate — you win!') : game.in_draw() ? 'Draw game.' : 'Game over.';
     say(msg); $('ai-status').textContent = 'Game complete'; render();
   }
