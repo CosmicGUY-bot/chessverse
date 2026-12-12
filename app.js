@@ -700,7 +700,8 @@
   function newGame() {
     if (document.querySelector('.workspace')?.style.display==='none') returnToGame();
     if (engine && thinking) engine.postMessage('stop');
-    gameMode=$('game-mode')?.value||'ai';\n    if(gameMode==='online'){thinking=false;clearSelection();render();syncOnlinePanel();onlineSay(onlineUser?'Choose Find an opponent to start.':'Sign in with Google first.');return;}
+    gameMode=$('game-mode')?.value||'ai';
+    if(gameMode==='online'){thinking=false;clearSelection();render();syncOnlinePanel();onlineSay(onlineUser?'Choose Find an opponent to start.':'Sign in with Google first.');return;}
     thinking=false; premoveMode=false; queuedPremoves=[];
     game.reset(); reviewPosition=null; reviewIndex=-1; clearSelection(); lastMove=null; thinking=false; pendingPromotion=null; queuedPremoves=[]; resetClock();
     $('promotion-modal').hidden=true;
@@ -756,7 +757,11 @@
     }
   });
   document.addEventListener('pointercancel',()=>{pointerDrag=null;if(dragGhost){dragGhost.remove();dragGhost=null;}clearSelection();render();});
-  $('new-game').addEventListener('click',newGame);\n  if($('google-signin'))$('google-signin').addEventListener('click',googleSignIn);\n  if($('google-signout'))$('google-signout').addEventListener('click',googleSignOut);\n  if($('find-match'))$('find-match').addEventListener('click',findOnlineMatch);\n  if($('refresh-history'))$('refresh-history').addEventListener('click',refreshOnlineHistory);
+  $('new-game').addEventListener('click',newGame);
+  if($('google-signin'))$('google-signin').addEventListener('click',googleSignIn);
+  if($('google-signout'))$('google-signout').addEventListener('click',googleSignOut);
+  if($('find-match'))$('find-match').addEventListener('click',findOnlineMatch);
+  if($('refresh-history'))$('refresh-history').addEventListener('click',refreshOnlineHistory);
   if($('game-mode'))$('game-mode').addEventListener('change',newGame);
   if($('sound-toggle')) $('sound-toggle').addEventListener('click',()=>{soundEnabled=!soundEnabled;localStorage.setItem('chessverse-sound',soundEnabled?'on':'off');syncSoundButton();if(soundEnabled)playTone(560,0,.09,'triangle');say(soundEnabled?'Move sounds enabled.':'Move sounds muted.');});
   function syncCustomTimeControls(){const show=$('time-control').value==='custom';$('custom-time-controls').hidden=!show;resetClock();render();say('Time control updated. Start a new game to use it.');}
