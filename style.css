@@ -494,7 +494,7 @@ select{background:#171917;border-color:#41443e;color:#f0f1ed}
 .analysis-explanation p{margin:7px 0 0;font-size:11px;line-height:1.65;color:#d0d4cb}
 @media(max-width:760px){.analysis-board-layout{grid-template-columns:1fr}.analysis-board-wrap{max-width:min(100%,560px);margin:auto}.analysis-piece{font-size:clamp(26px,8vw,48px)}.new-analysis-head{align-items:flex-start;flex-direction:column}.analysis-moves{max-height:190px}}
 
-.analysis-board-wrap{position:relative}.analysis-arrow{position:absolute;inset:5px;width:calc(100% - 10px);height:calc(100% - 10px);pointer-events:none;z-index:5;overflow:visible}
+.analysis-board-wrap{position:relative;isolation:isolate}.analysis-arrow{position:absolute;inset:5px;width:calc(100% - 10px);height:calc(100% - 10px);z-index:20;pointer-events:none;overflow:visible}
 
 /* Enforce unmistakable piece colors; neutralize legacy layered glyph gradients. */
 .square .piece.piece-white{
