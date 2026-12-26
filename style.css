@@ -519,3 +519,32 @@ select{background:#171917;border-color:#41443e;color:#f0f1ed}
   text-shadow:0 1px 1px #dbe4d8!important;
   filter:drop-shadow(0 2px 1px #0009)!important;
 }
+
+
+/* Analysis board: render solid silhouettes with explicit side colors. */
+#analysis-board .analysis-piece{
+  display:block;
+  font-family:"DejaVu Sans","Arial Unicode MS",serif;
+  font-weight:700;
+  line-height:1;
+  -webkit-text-fill-color:currentColor!important;
+  background:none!important;
+  -webkit-background-clip:border-box!important;
+  background-clip:border-box!important;
+  pointer-events:none;
+  user-select:none;
+}
+#analysis-board .analysis-piece.piece-white{
+  color:#fff!important;
+  -webkit-text-stroke:.55px #596356;
+  text-shadow:0 1px 2px #263326cc,0 0 1px #263326;
+  filter:drop-shadow(0 1px 1px #18221899);
+}
+#analysis-board .analysis-piece.piece-black{
+  color:#101611!important;
+  -webkit-text-stroke:.35px #050805;
+  text-shadow:0 1px 1px #f4f6e8aa;
+  filter:drop-shadow(0 1px 1px #0008);
+}
+#analysis-board .analysis-square{touch-action:none;user-select:none;-webkit-user-select:none}
+#analysis-board .analysis-square:active{cursor:grabbing}
