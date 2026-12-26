@@ -797,6 +797,39 @@
   $('review').addEventListener('click',runReview);
   $('level').addEventListener('change',()=>{ $('ai-level-label').textContent='Level '+level(); say('Stockfish search depth updated for the next move.'); });
   $('cancel-promotion').addEventListener('click',()=>{pendingPromotion=null;$('promotion-modal').hidden=true;clearSelection();render();});
+
+  // App navigation: each play mode gets its own entry while sharing the same stable game engine.
+  function navigateView(name, resetMode=true){
+    const views={home:'home-view',online:'play-view',bot:'play-view',pvp:'play-view',analysis:'analysis-view',settings:'settings-view',info:'info-view'};
+    document.querySelectorAll('.app-view').forEach(v=>v.classList.remove('active'));
+    const target=document.getElementById(views[name]||'home-view');if(target)target.classList.add('active');
+    document.querySelectorAll('[data-nav]').forEach(b=>b.classList.toggle('active',b.dataset.nav===name));
+    const modes={online:'online',bot:'ai',pvp:'pvp'};
+    if(modes[name]){
+      const mode=modes[name],changed=$('game-mode').value!==mode;
+      $('game-mode').value=mode;
+      $('play-title').textContent=name==='online'?'Play Online':name==='pvp'?'Play PvP':'Play vs Bot';
+      $('opponent-name').textContent=name==='online'?'Online opponent':name==='pvp'?'Local Player 2':'ChessVerse AI';
+      $('ai-status').textContent=name==='online'?'Live multiplayer':name==='pvp'?'Local two-player game':'Stockfish opponent';
+      if(resetMode&&changed)newGame();
+      else {gameMode=mode;syncOnlinePanel();}
+    }
+    window.scrollTo({top:0,behavior:'smooth'});
+  }
+  document.querySelectorAll('[data-nav]').forEach(el=>el.addEventListener('click',e=>{
+    e.preventDefault();navigateView(el.dataset.nav,true);
+  }));
+  const boardTheme=$('board-theme'),pieceStyle=$('piece-style'),showCoords=$('show-coordinates'),showLegal=$('show-legal');
+  function applyBoardSettings(){
+    if(boardTheme){boardEl.classList.remove('theme-classic','theme-wood','theme-blue','theme-mono');boardEl.classList.add('theme-'+boardTheme.value);}
+    document.body.classList.toggle('piece-flat',pieceStyle?.value==='flat');
+    document.body.classList.toggle('hide-coords',!!showCoords&&!showCoords.checked);
+    document.body.classList.toggle('hide-legal',!!showLegal&&!showLegal.checked);
+  }
+  [boardTheme,pieceStyle,showCoords,showLegal].forEach(el=>el&&el.addEventListener('change',applyBoardSettings));
+  if($('settings-flip'))$('settings-flip').addEventListener('click',()=>{$('flip-board').click();});
+  applyBoardSettings();
+
   $('ai-level-label').textContent='Level '+level();
   syncSoundButton(); resetClock(); initEngine(); initOnlineAuth(); render(); syncOnlinePanel();
 })();
