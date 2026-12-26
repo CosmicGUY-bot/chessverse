@@ -495,3 +495,27 @@ select{background:#171917;border-color:#41443e;color:#f0f1ed}
 @media(max-width:760px){.analysis-board-layout{grid-template-columns:1fr}.analysis-board-wrap{max-width:min(100%,560px);margin:auto}.analysis-piece{font-size:clamp(26px,8vw,48px)}.new-analysis-head{align-items:flex-start;flex-direction:column}.analysis-moves{max-height:190px}}
 
 .analysis-board-wrap{position:relative}.analysis-arrow{position:absolute;inset:5px;width:calc(100% - 10px);height:calc(100% - 10px);pointer-events:none;z-index:5;overflow:visible}
+
+/* Enforce unmistakable piece colors; neutralize legacy layered glyph gradients. */
+.square .piece.piece-white{
+  color:#fff!important;
+  -webkit-text-fill-color:#fff!important;
+  background:none!important;
+  background-image:none!important;
+  -webkit-background-clip:border-box!important;
+  background-clip:border-box!important;
+  -webkit-text-stroke:1.25px #596356!important;
+  text-shadow:0 2px 2px #17231dcc!important;
+  filter:drop-shadow(0 2px 1px #17231d88)!important;
+}
+.square .piece.piece-black{
+  color:#111914!important;
+  -webkit-text-fill-color:#111914!important;
+  background:none!important;
+  background-image:none!important;
+  -webkit-background-clip:border-box!important;
+  background-clip:border-box!important;
+  -webkit-text-stroke:1px #050806!important;
+  text-shadow:0 1px 1px #dbe4d8!important;
+  filter:drop-shadow(0 2px 1px #0009)!important;
+}
