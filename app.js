@@ -412,7 +412,8 @@
     // from the rendered square order, rather than assuming the flip flag maps
     // to the playerbar order.
     const visibleSquares=Array.from(boardEl.querySelectorAll('.square'));
-    const topColor=(visibleSquares.slice(0,8).map(el=>el.getAttribute('aria-label')||'').find(v=>/ white /.test(v))?'White':'Black');
+    const topLabel=visibleSquares.slice(0,8).map(el=>el.getAttribute('aria-label')||'').find(v=>/\b(?:white|black)\b/.test(v))||'';
+    const topColor=/\bwhite\b/.test(topLabel)?'White':'Black';
     const bottomColor=topColor==='White'?'Black':'White';
     if(bars[0])bars[0].textContent=gameMode==='pvp'?topColor+' · '+(topColor==='White'?'Player 1':'Player 2'):gameMode==='online'?(topColor==='White'?(onlineSide==='white'?'You · White':'Opponent · White'):(onlineSide==='black'?'You · Black':'Opponent · Black')):(topColor+' · '+(topColor===(humanSide==='w'?'White':'Black')?'You':'ChessVerse AI'));
     if(smalls[0])smalls[0].textContent=gameMode==='pvp'?'Local player':gameMode==='online'?'Online match':(topColor===(humanSide==='w'?'White':'Black')?'Player':'Computer opponent');
