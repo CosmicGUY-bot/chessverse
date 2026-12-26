@@ -1019,7 +1019,9 @@
   $('copy-pgn').addEventListener('click',async()=>{try{await navigator.clipboard.writeText(game.pgn());say('PGN copied.');}catch(e){say('Clipboard unavailable in this browser.');}});
 
   // Independent analysis board: freely explore moves without changing the live game.
-  let analysisGame=new Chess(), analysisSelected=null, analysisLastMove=null, analysisSuppressClick=false, analysisSearchHandler=null;
+  let analysisGame=new Chess(), analysisSelected=null, analysisLastMove=null, analysisSuppressClick=false, analysisSearchHandler=null, analysisViewPly=0;
+  function analysisPositionAt(ply){const pos=new Chess();analysisGame.history({verbose:true}).slice(0,ply).forEach(m=>pos.move({from:m.from,to:m.to,promotion:m.promotion||'q'}));return pos;}
+  function analysisViewNavigation(){const total=analysisGame.history().length,label=$('analysis-ply-label'),prev=$('analysis-prev'),next=$('analysis-next');if(label)label.textContent=analysisViewPly+' / '+total;if(prev)prev.disabled=analysisViewPly<=0;if(next)next.disabled=analysisViewPly>=total;}
   let analysisEngine=null, analysisEngineReady=false, analysisEngineFailed=false, analysisEngineWaiters=[];
   function ensureAnalysisEngine(){
     if(analysisEngineReady)return Promise.resolve(true);
@@ -1051,23 +1053,23 @@
   const solidAnalysisGlyph=type=>({k:'♚',q:'♛',r:'♜',b:'♝',n:'♞',p:'♟'}[type]||'');
   const analysisBoard=$('analysis-board');
   function renderAnalysisBoard(){
-    if(!analysisBoard)return;analysisBoard.innerHTML='';
+    if(!analysisBoard)return;analysisBoard.innerHTML='';const viewGame=analysisPositionAt(analysisViewPly),viewHistory=viewGame.history({verbose:true}),viewLast=viewHistory.length?viewHistory[viewHistory.length-1]:null;
     for(let rank=8;rank>=1;rank--)for(let file=0;file<8;file++){
-      const sq=files[file]+rank,p=analysisGame.get(sq),btn=document.createElement('button');
+      const sq=files[file]+rank,p=viewGame.get(sq),btn=document.createElement('button');
       btn.type='button';btn.className='analysis-square '+(((file+rank)%2===0)?'light':'dark');btn.dataset.square=sq;
       if(analysisSelected===sq)btn.classList.add('selected');
-      if(analysisLastMove?.from===sq){btn.classList.add('last','last-from');btn.dataset.moveMark='FROM';btn.title='Last move: '+analysisLastMove.from+' → '+analysisLastMove.to+' (origin)';}if(analysisLastMove?.to===sq){btn.classList.add('last','last-to');btn.dataset.moveMark='TO';btn.title='Last move: '+analysisLastMove.from+' → '+analysisLastMove.to+' (destination)';}
-      if(analysisSelected&&analysisGame.moves({square:analysisSelected,verbose:true}).some(m=>m.to===sq))btn.classList.add(p?'capture':'legal');
+      if(viewLast?.from===sq){btn.classList.add('last','last-from');btn.dataset.moveMark='FROM';btn.title='Move: '+viewLast.from+' → '+viewLast.to+' (origin)';}if(viewLast?.to===sq){btn.classList.add('last','last-to');btn.dataset.moveMark='TO';btn.title='Move: '+viewLast.from+' → '+viewLast.to+' (destination)';}
+      if(analysisSelected&&analysisViewPly===analysisGame.history().length&&analysisGame.moves({square:analysisSelected,verbose:true}).some(m=>m.to===sq))btn.classList.add(p?'capture':'legal');
       if(p){const piece=document.createElement('span');piece.className='analysis-piece '+(p.color==='w'?'piece-white':'piece-black');piece.textContent=solidAnalysisGlyph(p.type);piece.setAttribute('aria-label',(p.color==='w'?'White ':'Black ')+({k:'king',q:'queen',r:'rook',b:'bishop',n:'knight',p:'pawn'}[p.type]||'piece'));btn.appendChild(piece);}
       if(rank===1){const coord=document.createElement('i');coord.className='analysis-coord';coord.textContent=files[file];btn.appendChild(coord);}
       if(file===0){const coord=document.createElement('i');coord.className='analysis-rank';coord.textContent=rank;btn.appendChild(coord);}
-      btn.addEventListener('click',()=>{if(analysisSuppressClick){analysisSuppressClick=false;return;}analysisSquareClick(sq);});
+      btn.addEventListener('click',()=>{if(analysisSuppressClick){analysisSuppressClick=false;return;}if(analysisViewPly===analysisGame.history().length)analysisSquareClick(sq);});
       analysisBoard.appendChild(btn);
     }
   }
   let analysisEvalByPly=[{kind:'cp',value:0}];
   function renderAnalysisEval(){
-    const score=analysisEvalByPly[analysisGame.history().length]||null;
+    const score=analysisEvalByPly[analysisViewPly]||null;
     const fill=$('analysis-eval-fill'),label=$('analysis-eval-score');if(!fill||!label)return;
     if(!score){fill.style.height='50%';label.textContent='…';return;}
     const white=score.kind==='mate'?(score.value>0?10:-10):score.value/100;
@@ -1076,11 +1078,11 @@
   }
   function renderAnalysisMoves(){
     const host=$('analysis-moves');if(!host)return;const hist=analysisGame.history({verbose:true});
-    if(!hist.length){host.innerHTML='<span class="empty">No moves yet. White moves first.</span>';renderAnalysisEval();return;}
+    if(!hist.length){host.innerHTML='<span class="empty">No moves yet. White moves first.</span>';renderAnalysisEval();analysisViewNavigation();return;}
     host.innerHTML=Array.from({length:Math.ceil(hist.length/2)},(_,i)=>{
       const w=hist[i*2],b=hist[i*2+1],entry=(m,ply)=>m?'<span class="analysis-move">'+escapeHtml(m.san)+' <small>'+m.from+' → '+m.to+'</small><em class="analysis-move-eval">'+(analysisEvalByPly[ply]?analysisScoreLabel(analysisEvalByPly[ply]):'…')+'</em></span>':'';
       return '<div class="analysis-move-row"><b>'+(i+1)+'.</b>'+entry(w,i*2+1)+entry(b,i*2+2)+'</div>';
-    }).join('');host.scrollTop=host.scrollHeight;renderAnalysisEval();
+    }).join('');host.scrollTop=host.scrollHeight;renderAnalysisEval();analysisViewNavigation();
   }
   function analysisExplainMove(move){
     const names={p:'pawn',n:'knight',b:'bishop',r:'rook',q:'queen',k:'king'};
@@ -1208,18 +1210,20 @@
     if(analysisSelected){
       if(sq===analysisSelected){analysisSelected=null;renderAnalysisBoard();return;}
       const chosen=analysisGame.moves({square:analysisSelected,verbose:true}).find(m=>m.to===sq);
-      if(chosen){const beforeFen=analysisGame.fen(),mover=analysisGame.turn();const move=analysisGame.move({from:analysisSelected,to:sq,promotion:'q'});analysisLastMove={from:move.from,to:move.to};analysisSelected=null;renderAnalysisBoard();renderAnalysisMoves();analyzeAnalysisPosition(move,beforeFen,mover);return;}
+      if(chosen){const beforeFen=analysisGame.fen(),mover=analysisGame.turn();const move=analysisGame.move({from:analysisSelected,to:sq,promotion:'q'});analysisLastMove={from:move.from,to:move.to};analysisViewPly=analysisGame.history().length;analysisSelected=null;renderAnalysisBoard();renderAnalysisMoves();analyzeAnalysisPosition(move,beforeFen,mover);return;}
     }
     analysisSelected=p&&p.color===analysisGame.turn()?sq:null;renderAnalysisBoard();
   }
   function resetAnalysisBoard(){
     if(analysisSearchHandler&&engine)engine.removeEventListener('message',analysisSearchHandler);
-    analysisRequestId++;analysisSearchHandler=null;analysisGame=new Chess('rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1');analysisEvalByPly=[{kind:'cp',value:0}];clearAnalysisArrow();analysisSelected=null;analysisLastMove=null;renderAnalysisBoard();renderAnalysisMoves();
+    analysisRequestId++;analysisSearchHandler=null;analysisGame=new Chess('rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1');analysisViewPly=0;analysisEvalByPly=[{kind:'cp',value:0}];clearAnalysisArrow();analysisSelected=null;analysisLastMove=null;renderAnalysisBoard();renderAnalysisMoves();
     $('analysis-explain').textContent='New analysis started. White moves first—select a piece, then its destination square.';
   }
   $('new-analysis')?.addEventListener('click',resetAnalysisBoard);
+  $('analysis-prev')?.addEventListener('click',()=>{if(analysisViewPly>0){analysisViewPly--;analysisSelected=null;clearAnalysisArrow();renderAnalysisBoard();renderAnalysisEval();analysisViewNavigation();$('analysis-explain').textContent='Viewing move '+analysisViewPly+' of '+analysisGame.history().length+'. This is view-only; your current position is unchanged.';}});
+  $('analysis-next')?.addEventListener('click',()=>{if(analysisViewPly<analysisGame.history().length){analysisViewPly++;analysisSelected=null;clearAnalysisArrow();renderAnalysisBoard();renderAnalysisEval();analysisViewNavigation();$('analysis-explain').textContent=analysisViewPly===analysisGame.history().length?'Back to the current position. You can continue playing moves.':'Viewing move '+analysisViewPly+' of '+analysisGame.history().length+'. This is view-only; your current position is unchanged.';}});
   $('analysis-reset')?.addEventListener('click',resetAnalysisBoard);
-  $('analysis-undo')?.addEventListener('click',()=>{const m=analysisGame.undo();if(m){analysisEvalByPly.length=analysisGame.history().length+1;analysisRequestId++;analysisLastMove=null;analysisSelected=null;renderAnalysisBoard();renderAnalysisMoves();$('analysis-explain').textContent='Last move undone. Continue exploring the position.';}});
+  $('analysis-undo')?.addEventListener('click',()=>{const m=analysisGame.undo();if(m){analysisEvalByPly.length=analysisGame.history().length+1;analysisRequestId++;analysisViewPly=analysisGame.history().length;analysisLastMove=null;analysisSelected=null;renderAnalysisBoard();renderAnalysisMoves();$('analysis-explain').textContent='Last move undone. Continue exploring the position.';}});
   let analysisDragStart=null;
   if(analysisBoard){
     analysisBoard.addEventListener('pointerdown',e=>{
