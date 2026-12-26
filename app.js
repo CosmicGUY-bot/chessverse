@@ -308,6 +308,24 @@
     const checkedKingColor=displayGame.in_check()?displayGame.turn():null;
     const checkedKingSquare=checkedKingColor?displayGame.board().flatMap((row,r)=>row.map((p,f)=>p&&p.type==='k'&&p.color===checkedKingColor?files[f]+(8-r):null)).find(Boolean):null;
     const matePosition=displayGame.in_checkmate();
+    // Build transparent future-piece ghosts for every queued premove in sequence.
+    const premoveGhosts=new Map();
+    if(!reviewPosition&&premoveMode&&queuedPremoves.length){
+      const virtualBoard=new Chess(game.fen());
+      queuedPremoves.forEach((pm,index)=>{
+        try{
+          const fields=virtualBoard.fen().split(' ');fields[1]=pm.color;fields[3]='-';
+          const turnBoard=new Chess(fields.join(' '));
+          const movingPiece=turnBoard.get(pm.from);
+          if(!movingPiece||movingPiece.color!==pm.color)return;
+          const ghost={type:movingPiece.type,color:movingPiece.color,index:index+1};
+          if(!premoveGhosts.has(pm.to))premoveGhosts.set(pm.to,[]);
+          premoveGhosts.get(pm.to).push(ghost);
+          const moved=turnBoard.move({from:pm.from,to:pm.to,promotion:'q'});
+          if(moved)virtualBoard.load(turnBoard.fen());
+        }catch(e){}
+      });
+    }
     ranks.forEach(rank => cols.forEach(file => {
       const sq = files[file] + rank, piece = displayGame.get(sq);
       const btn = document.createElement('button');
@@ -335,6 +353,19 @@
       if (displayLastMove && (displayLastMove.from === sq || displayLastMove.to === sq)) btn.classList.add('last');
       if(sq===checkedKingSquare)btn.classList.add(matePosition?'checkmate-square':'check-square');
       if (legal.some(m => m.to === sq)) btn.classList.add(piece ? 'capture' : 'legal');
+      const ghosts=premoveGhosts.get(sq)||[];
+      if(ghosts.length){
+        const ghostLayer=document.createElement('span');
+        ghostLayer.className='premove-ghost-layer';
+        ghosts.forEach(ghost=>{
+          const ghostPiece=document.createElement('span');
+          ghostPiece.className='premove-ghost '+(ghost.color==='w'?'piece-white':'piece-black');
+          ghostPiece.textContent=pieceGlyph(ghost.color,ghost.type);
+          ghostPiece.title='Premove #'+ghost.index+' future piece';
+          ghostLayer.appendChild(ghostPiece);
+        });
+        btn.appendChild(ghostLayer);
+      }
       if (piece) {
         const span = document.createElement('span');
         span.className = 'piece ' + (piece.color === 'w' ? 'piece-white' : 'piece-black');
