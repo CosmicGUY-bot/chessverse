@@ -387,7 +387,7 @@
         const line = String(e.data || '');
         if(line.startsWith('info ') && line.includes(' score ')) {
           const sm=line.match(/\\bscore\\s+(cp|mate)\\s+(-?\\d+)/);
-          if(sm){let v=Number(sm[2]);if(game.turn()===stockfishSide())v=-v;if(sm[1]==='cp')updateEvaluation(v/100);else updateEvaluation(0,v);}
+          if(sm){let v=Number(sm[2]);if(game.turn()==='b')v=-v;if(sm[1]==='cp')updateEvaluation(v/100);else updateEvaluation(0,v);}
         }
         if (line.startsWith('CHESSVERSE_ENGINE_LOAD_ERROR:')) {
           window.clearTimeout(loadTimeout);
@@ -417,6 +417,7 @@
     // engine callback make the opening move for Black.
     if (gameMode!=='ai' || game.game_over() || game.turn()!==stockfishSide() || thinking) return;
     if (!engine || !engineReady) { say('Stockfish is still loading. Please wait a moment.'); return; }
+    if(!clockStarted) startClock();
     thinking = true; render();
     engine.postMessage('stop');
     engine.postMessage('position fen ' + game.fen());
