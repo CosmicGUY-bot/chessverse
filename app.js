@@ -370,9 +370,16 @@
   }
   function onSquare(sq) {
     if (game.game_over() || clockExpired || pendingPromotion) return;
-    if(premoveMode && (gameMode==='pvp' || gameMode==='ai' && (thinking || game.turn()!==humanSide))){
+    if(premoveMode && (gameMode==='ai' && (thinking || game.turn()!==humanSide) || gameMode==='pvp' && (selected || (game.get(sq)&&game.get(sq).color!==game.turn())))){
       const p=game.get(sq);
-      if(selected && sq!==selected){const fromPiece=game.get(selected);if(fromPiece)queuePremove(selected,sq,fromPiece.color);return;}
+      if(selected && sq!==selected){
+        const fromPiece=game.get(selected);
+        if(fromPiece){
+          if(gameMode==='pvp' && fromPiece.color===game.turn())attemptMove(selected,sq);
+          else queuePremove(selected,sq,fromPiece.color);
+        }
+        return;
+      }
       if(p && (gameMode==='pvp'?p.color!==game.turn():p.color===humanSide)){selected=sq;legal=[];render();return;}
       if(selected){clearSelection();render();}return;
     }
