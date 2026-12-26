@@ -19,12 +19,13 @@
   let gameMode = 'ai';
   let humanSide = 'w';
   const stockfishSide = () => humanSide === 'w' ? 'b' : 'w';
-  // Randomize the first assignment, then alternate so every pair of AI games
-  // gives the player one White game and one Black game (no repeated-side streaks).
+  // Start with a fair random assignment, then alternate sides so repeated
+  // new games cannot keep assigning Black (or White) due to a streak.
   const AI_SIDE_KEY='chessverse-last-ai-human-side-v1';
   function chooseHumanSide(){
-    // Each new bot game independently assigns the player White or Black (50/50).
-    const chosen=(crypto.getRandomValues(new Uint8Array(1))[0]&1)?'b':'w';
+    let previous=null;
+    try{previous=localStorage.getItem(AI_SIDE_KEY);}catch(e){}
+    const chosen=previous==='w'?'b':previous==='b'?'w':((crypto.getRandomValues(new Uint8Array(1))[0]&1)?'b':'w');
     try{localStorage.setItem(AI_SIDE_KEY,chosen);}catch(e){}
     return chosen;
   }
