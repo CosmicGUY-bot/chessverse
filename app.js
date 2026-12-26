@@ -998,6 +998,7 @@
   $('flip-board').addEventListener('click',()=>{flipped=!flipped;render();});
   $('game-move-prev')?.addEventListener('click',()=>{const current=gameBrowsePly===null?game.history().length:gameBrowsePly;if(current>0){gameBrowsePly=current-1;selected=null;clearSelection();render();}});
   $('game-move-next')?.addEventListener('click',()=>{const total=game.history().length,current=gameBrowsePly===null?total:gameBrowsePly;if(current<total){gameBrowsePly=current+1>=total?null:current+1;selected=null;clearSelection();render();}});
+  $('game-move-live')?.addEventListener('click',()=>{gameBrowsePly=null;reviewPosition=null;selected=null;clearSelection();render();say('Back to the live game position.');});
   $('undo').addEventListener('click',()=>{
     if (thinking) { engine.postMessage('stop'); thinking=false; }
     gameBrowsePly=null;game.undo(); if (gameMode==='ai' && game.turn()!==humanSide && game.history().length) game.undo();
