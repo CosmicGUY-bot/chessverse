@@ -14,7 +14,7 @@
     document.body.appendChild(modal);
   }
   const files = 'abcdefgh';
-  const pieceGlyph = (color,type) => ({k:'♚',q:'♛',r:'♜',b:'♝',n:'♞',p:'♟'}[type] || '') ;
+  const pieceGlyph = (color,type) => ({w:{k:'♔',q:'♕',r:'♖',b:'♗',n:'♘',p:'♙'},b:{k:'♚',q:'♛',r:'♜',b:'♝',n:'♞',p:'♟'}}[color]?.[type] || '');
   let selected = null, legal = [], flipped = false, thinking = false, lastMove = null;
   let gameMode = 'ai';
   let humanSide = 'w';
@@ -312,6 +312,11 @@
     if(label) label.textContent=score;
   }
   function render() {
+    // Keep the human player's own color at the bottom; never let a stale Flip
+    // state put the opponent's army beside the You label.
+    if(gameMode==='ai') flipped=humanSide==='b';
+    else if(gameMode==='online') flipped=onlineSide==='black';
+    else flipped=false;
     ensureEvalBar();
     boardEl.innerHTML = '';
     const displayGame = reviewPosition ? new Chess(reviewPosition) : game;
