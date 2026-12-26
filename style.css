@@ -308,3 +308,6 @@ button{background:#303030;border-color:#4a4a4a}
 @media(max-width:420px){
   .piece{filter:drop-shadow(0 1px 0 #303a32) drop-shadow(0 2px 1px #0007)}
 }
+
+/* Rendered Staunton piece artwork */
+.piece{width:100%;height:100%;display:grid;place-items:center;transform:none;filter:none;overflow:visible}.piece-model{display:block;width:96%;height:96%;overflow:visible;pointer-events:none}.piece-white .piece-model{filter:drop-shadow(0 2px 1px #35281955)}.piece-black .piece-model{filter:drop-shadow(0 2px 1px #0008)}.square:hover .piece{transform:translateY(-2px) scale(1.025);filter:none}.promotion-choice .promotion-piece{display:grid;width:54px;height:58px;place-items:center}.promotion-choice .piece-model{width:100%;height:100%}
