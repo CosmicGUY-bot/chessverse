@@ -548,3 +548,20 @@ select{background:#171917;border-color:#41443e;color:#f0f1ed}
 }
 #analysis-board .analysis-square{touch-action:none;user-select:none;-webkit-user-select:none}
 #analysis-board .analysis-square:active{cursor:grabbing}
+
+
+/* White side: keep the entire chessman bright white, with only a soft edge for board contrast. */
+.board .square .piece.piece-white{
+  color:#fff!important;
+  -webkit-text-fill-color:#fff!important;
+  background:transparent!important;
+  background-image:none!important;
+  -webkit-background-clip:border-box!important;
+  background-clip:border-box!important;
+  -webkit-text-stroke:.45px #d9dfd1!important;
+  text-shadow:0 1px 1px #59635688,0 2px 2px #17231d66!important;
+  filter:drop-shadow(0 2px 1px #17231d55)!important;
+}
+.board .square .piece.piece-white .piece-model{
+  filter:brightness(0) invert(1) drop-shadow(0 1px 1px #59635688) drop-shadow(0 2px 1px #17231d66)!important;
+}
