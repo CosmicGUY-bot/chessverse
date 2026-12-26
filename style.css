@@ -416,3 +416,8 @@ select{background:#171917;border-color:#41443e;color:#f0f1ed}
 .local-match summary{cursor:pointer;opacity:.8}
 .local-match details p{font-size:12px;line-height:1.6;overflow-wrap:anywhere;opacity:.8}
 .local-match details button{padding:6px 10px;font-size:11px}
+
+/* Numbered premove destination markers */
+.premove-number-list{position:absolute;right:3px;top:3px;z-index:4;display:grid;place-items:center;min-width:18px;min-height:18px;padding:1px 4px;border-radius:10px;background:#17251eeF;color:#c8f7a7;border:1px solid #c8f7a7;font:700 10px 'DM Sans',sans-serif;line-height:1.2;box-shadow:0 1px 4px #0008;pointer-events:none;white-space:nowrap;}
+.square.premove-from-square{box-shadow:inset 0 0 0 3px #d6b64c;}
+.square.premove-to-square{box-shadow:inset 0 0 0 2px #c8f7a7;}
