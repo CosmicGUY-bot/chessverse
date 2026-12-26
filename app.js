@@ -238,8 +238,7 @@
       if (legal.some(m => m.to === sq)) btn.classList.add(piece ? 'capture' : 'legal');
       if (piece) {
         const span = document.createElement('span');
-        const pieceCode=(piece.color==='w'?'w':'b')+piece.type.toUpperCase();
-        span.innerHTML='<img src="https://chessboardjs.com/img/chesspieces/wikipedia/'+pieceCode+'.png" alt="" draggable="false" loading="eager">';
+        span.textContent = glyph[piece.color][piece.type];
         span.className = 'piece ' + (piece.color === 'w' ? 'piece-white' : 'piece-black');
         span.draggable = false;
         btn.appendChild(span);
