@@ -89,6 +89,17 @@
       <section class="analysis" id="analysis">
         <div class="analysis-title"><div><p class="eyebrow">AFTER THE GAME</p><h2>Game review</h2></div><div class="analysis-actions"><label for="analysis-depth">Analysis depth</label><select id="analysis-depth"><option value="8">Quick · Depth 8</option><option value="10" selected>Standard · Depth 10</option><option value="12">Deep · Depth 12</option><option value="14">Maximum · Depth 14</option></select><button id="review" class="primary">Review game</button></div></div>
         <p class="analysis-intro">Run a free local Stockfish review. Explore each move, compare it with the engine's best choice, see evaluation loss, and learn why a move was accurate or a mistake. Quick analysis finishes sooner; deeper analysis can be more accurate but takes longer.</p>
+        <section class="new-analysis-panel">
+          <div class="new-analysis-head"><div><h3>Explore a position</h3><p>Start from the standard position, make moves freely, and get an explanation after each move.</p></div><button id="new-analysis" class="primary">＋ New Analysis</button></div>
+          <div class="analysis-board-layout">
+            <div class="analysis-board-wrap"><div id="analysis-board" class="analysis-board" role="grid" aria-label="Analysis chessboard"></div></div>
+            <div class="analysis-side">
+              <div class="analysis-side-head"><b>Move list</b><button id="analysis-undo" type="button">Undo</button><button id="analysis-reset" type="button">Reset</button></div>
+              <div id="analysis-moves" class="analysis-moves"><span class="empty">No moves yet. White moves first.</span></div>
+              <div class="analysis-explanation"><small>MOVE EXPLANATION</small><p id="analysis-explain">Make a move on the board. ChessVerse will explain what it does and check the engine's preferred continuation.</p></div>
+            </div>
+          </div>
+        </section>
         <div id="review-output" class="review-output"><span class="empty">Play a game, then choose Review game to analyse every move.</span></div>
       </section>
     </section>
