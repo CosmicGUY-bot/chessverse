@@ -405,7 +405,8 @@
   }
   function onSquare(sq) {
     if (game.game_over() || clockExpired || pendingPromotion) return;
-    if(premoveMode && (gameMode==='ai' && (thinking || game.turn()!==humanSide) || gameMode==='pvp' && (selected || (game.get(sq)&&game.get(sq).color!==game.turn())))){
+    const virtualCandidate=premoveMode&&gameMode==='pvp'?buildPremovePosition().get(sq):game.get(sq);
+    if(premoveMode && (gameMode==='ai' && (thinking || game.turn()!==humanSide) || gameMode==='pvp' && (selected || (virtualCandidate&&virtualCandidate.color!==game.turn())))){
       const virtual=buildPremovePosition();
       const p=virtual.get(sq);
       if(selected && sq!==selected){
