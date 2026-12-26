@@ -1046,7 +1046,7 @@
     const point=sq=>({x:((sq.charCodeAt(0)-97)+.5)*12.5,y:(8-Number(sq[1])+.5)*12.5});
     const a=point(from),b=point(to),dx=b.x-a.x,dy=b.y-a.y,len=Math.hypot(dx,dy)||1;
     const sx=a.x+dx/len*2.8,sy=a.y+dy/len*2.8,ex=b.x-dx/len*5.2,ey=b.y-dy/len*5.2;
-    svg.innerHTML='<defs><marker id="analysis-arrow-head" markerWidth="4" markerHeight="4" refX="3.1" refY="2" orient="auto"><path d="M0,0 L3.5,2 L0,4 Z" fill="#f2c94c"/></marker></defs><line x1="'+sx+'" y1="'+sy+'" x2="'+ex+'" y2="'+ey+'" stroke="#f2c94c" stroke-width="1.05" stroke-linecap="round" marker-end="url(#analysis-arrow-head)" opacity=".78"/>;
+    svg.innerHTML='<defs><marker id="analysis-arrow-head" markerWidth="4" markerHeight="4" refX="3.1" refY="2" orient="auto"><path d="M0,0 L3.5,2 L0,4 Z" fill="#f2c94c"/></marker></defs><line x1="'+sx+'" y1="'+sy+'" x2="'+ex+'" y2="'+ey+'" stroke="#f2c94c" stroke-width="1.05" stroke-linecap="round" marker-end="url(#analysis-arrow-head)" opacity=".78"/>'; 
   }
   const analysisBoard=$('analysis-board');
   function renderAnalysisBoard(){
