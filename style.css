@@ -269,3 +269,42 @@ button{background:#303030;border-color:#4a4a4a}
 }
 .square:hover .piece{transform:translateY(-4px) scale(1.06)}
 @media(max-width:420px){.piece{font-size:1.08em}}
+
+
+/* ChessVerse premium 3D Staunton-style glyph finish */
+.piece{
+  position:relative;
+  isolation:isolate;
+  font-family:"DejaVu Sans","Arial Unicode MS",serif;
+  font-weight:700;
+  line-height:1;
+  transform:translateY(-2px);
+  -webkit-background-clip:text;
+  background-clip:text;
+  -webkit-text-fill-color:transparent;
+  transition:transform .14s ease,filter .14s ease;
+}
+.piece-white{
+  background-image:linear-gradient(145deg,#ffffff 4%,#f5f0df 26%,#c9c6b8 52%,#fffdf4 70%,#aaa99e 100%);
+  filter:drop-shadow(0 1px 0 #6d7468) drop-shadow(0 2px 0 #4b554b) drop-shadow(0 4px 2px #17231d88);
+}
+.piece-black{
+  background-image:linear-gradient(145deg,#7b817b 0%,#343a36 24%,#101512 52%,#424a44 73%,#080c0a 100%);
+  filter:drop-shadow(0 1px 0 #c0c8bd) drop-shadow(0 2px 0 #090d0b) drop-shadow(0 4px 2px #0009);
+}
+.square:hover .piece{
+  transform:translateY(-3px) scale(1.035);
+}
+.square:active .piece{
+  transform:translateY(-1px) scale(1.015);
+}
+.promotion-choice span{
+  background:linear-gradient(145deg,#fff 8%,#e7e2d4 52%,#aaa99e 100%);
+  -webkit-background-clip:text;
+  background-clip:text;
+  -webkit-text-fill-color:transparent;
+  filter:drop-shadow(0 1px 0 #6d7468) drop-shadow(0 3px 2px #0008);
+}
+@media(max-width:420px){
+  .piece{filter:drop-shadow(0 1px 0 #303a32) drop-shadow(0 2px 1px #0007)}
+}
