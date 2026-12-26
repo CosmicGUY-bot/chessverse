@@ -14,7 +14,7 @@
     document.body.appendChild(modal);
   }
   const files = 'abcdefgh';
-  const pieceAsset = (color,type) => color + type;
+  const pieceGlyph = (color,type) => ({k:'♚',q:'♛',r:'♜',b:'♝',n:'♞',p:'♟'}[type] || '') ;
   let selected = null, legal = [], flipped = false, thinking = false, lastMove = null;
   let gameMode = 'ai';
   let pointerDrag = null, dragGhost = null, suppressBoardClick = false;
@@ -240,7 +240,7 @@
         const span = document.createElement('span');
         span.className = 'piece ' + (piece.color === 'w' ? 'piece-white' : 'piece-black');
         span.draggable = false;
-        span.innerHTML = '<svg class="piece-model" viewBox="0 0 100 120" aria-hidden="true"><use href="assets/chess-pieces.svg#' + pieceAsset(piece.color,piece.type) + '"></use></svg>';
+        span.textContent = pieceGlyph(piece.color,piece.type);
         btn.appendChild(span);
       }
       if ((!flipped && rank === 1) || (flipped && rank === 8)) {
@@ -352,7 +352,7 @@
     $('promotion-options').innerHTML = '';
     [['q','Queen'],['r','Rook'],['b','Bishop'],['n','Knight']].forEach(([type,label]) => {
       const b = document.createElement('button'); b.className='promotion-choice';
-      b.innerHTML = '<span class="promotion-piece"><svg class="piece-model" viewBox="0 0 100 120" aria-hidden="true"><use href="assets/chess-pieces.svg#'+pieceAsset(game.turn(),type)+'"></use></svg></span><small>'+label+'</small>';
+      b.innerHTML = '<span class="promotion-piece '+(game.turn()==='w'?'piece-white':'piece-black')+'">'+pieceGlyph(game.turn(),type)+'</span><small>'+label+'</small>';
       b.addEventListener('click', () => { const p = pendingPromotion; pendingPromotion = null; modal.hidden = true; commitMove(p.from,p.to,type); });
       $('promotion-options').appendChild(b);
     });
