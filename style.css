@@ -232,3 +232,40 @@ button{background:#303030;border-color:#4a4a4a}
 
 
 .online-panel{margin:16px 0 18px;padding:15px;background:#0d1913;border:1px solid #41624c;border-radius:13px}.online-head,.online-history-head{display:flex;align-items:center;justify-content:space-between;gap:10px}.online-head b,.online-history-head b{font:600 13px 'Space Grotesk';color:var(--text)}.online-state{font-size:9px;color:var(--mint2);letter-spacing:.5px}.online-account{font-size:11px;color:var(--muted);margin:10px 0;line-height:1.5}.online-actions{display:flex;gap:8px}.online-actions button{flex:1}.google-button{background:#f5f6f4;color:#222;border-color:#e3e5e2}.online-find{width:100%;margin-top:9px}.online-message{font-size:11px;line-height:1.5;color:var(--mint);margin-top:10px;min-height:18px}.online-history{border-top:1px solid var(--line);margin-top:14px;padding-top:12px}.online-history-head .text-button{font-size:10px}.online-history-list{display:grid;gap:7px;margin-top:9px}.history-item{display:grid;grid-template-columns:45px 1fr auto;align-items:center;gap:7px;padding:8px;background:#17271e;border-radius:7px;font-size:10px;color:var(--muted)}.history-item small{font-size:9px}.history-result{font-size:9px;font-weight:700;letter-spacing:.6px}.history-result.won{color:#9ce6ad}.history-result.draw{color:#f0d58a}.history-result.lost{color:#ef9b9b}.premove-from-square{box-shadow:inset 0 0 0 3px #e8c95b}.premove-to-square{box-shadow:inset 0 0 0 3px #d5b74b88}
+
+/* Premium dimensional chess pieces */
+.piece{
+  position:relative;
+  display:grid;
+  place-items:center;
+  width:100%;
+  height:100%;
+  font-family:"DejaVu Sans","Arial Unicode MS",serif;
+  font-size:1.12em;
+  font-weight:700;
+  line-height:1;
+  transform:translateY(-2px);
+  -webkit-text-stroke:.65px currentColor;
+  paint-order:stroke fill;
+  transition:transform .14s ease,filter .14s ease;
+}
+.piece-white{
+  color:#fff;
+  background:linear-gradient(155deg,#ffffff 4%,#f5f1dc 22%,#c8c9b7 48%,#fffdf0 66%,#aeb6a8 100%);
+  -webkit-background-clip:text;
+  background-clip:text;
+  -webkit-text-fill-color:transparent;
+  -webkit-text-stroke:1px #7d8576;
+  filter:drop-shadow(0 1px 0 #fff) drop-shadow(0 2px 1px #344033) drop-shadow(0 4px 2px #0009);
+}
+.piece-black{
+  color:#17231d;
+  background:linear-gradient(145deg,#b8c3b8 0%,#56665b 20%,#18231d 46%,#38483d 65%,#080d0a 100%);
+  -webkit-background-clip:text;
+  background-clip:text;
+  -webkit-text-fill-color:transparent;
+  -webkit-text-stroke:1px #111a14;
+  filter:drop-shadow(0 1px 0 #c4d0c2) drop-shadow(0 3px 2px #000b) drop-shadow(0 5px 2px #0008);
+}
+.square:hover .piece{transform:translateY(-4px) scale(1.06)}
+@media(max-width:420px){.piece{font-size:1.08em}}
