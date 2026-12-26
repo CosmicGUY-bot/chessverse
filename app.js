@@ -14,7 +14,7 @@
     document.body.appendChild(modal);
   }
   const files = 'abcdefgh';
-  const pieceGlyph = (color,type) => ({w:{k:'♔',q:'♕',r:'♖',b:'♗',n:'♘',p:'♙'},b:{k:'♚',q:'♛',r:'♜',b:'♝',n:'♞',p:'♟'}}[color]?.[type] || '');
+  const pieceGlyph = (color,type) => ({k:'♚',q:'♛',r:'♜',b:'♝',n:'♞',p:'♟'}[type] || '');
   let selected = null, legal = [], flipped = false, thinking = false, lastMove = null;
   let gameMode = 'ai';
   let humanSide = 'w';
