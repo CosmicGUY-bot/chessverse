@@ -78,7 +78,7 @@
     }catch(e){return [];}
   }
   function queuePremove(from,to,color){
-    if(gameMode==='pvp'&&game.history().length===0&&color==='b'){say('White must make the first move. Black premoves are locked until then.');return;}
+    if(game.history().length===0&&color==='b'){say('White must make the first move. Black premoves are locked until then.');return;}
     if(!from||!to||from===to)return;
     const virtual=buildPremovePosition();
     const piece=virtual.get(from);
@@ -208,6 +208,7 @@
   async function onlineCommitMove(from,to,promotion){
     if(onlineBusy||!onlineGameId||!onlineUser||!onlineSide||onlineGameStatus!=='active')return;
     const myTurn=onlineSide==='white'?'w':'b';
+    if(game.history().length===0&&game.turn()!=='w'){onlineSay('White must make the first move.');return;}
     if(game.turn()!==myTurn){onlineSay('Wait for your opponent to move.');return;}
     const test=new Chess(game.fen()),move=test.move({from,to,promotion:promotion||'q'});
     if(!move)return;
@@ -406,7 +407,7 @@
   }
   function onSquare(sq) {
     if (game.game_over() || clockExpired || pendingPromotion) return;
-    if(gameMode==='pvp'&&game.history().length===0&&game.get(sq)?.color==='b'){
+    if(game.history().length===0&&game.get(sq)?.color==='b'){
       say('White must make the first move. Black cannot move or premove yet.');return;
     }
     const virtualCandidate=premoveMode&&gameMode==='pvp'?buildPremovePosition().get(sq):game.get(sq);
@@ -440,8 +441,8 @@
   }
   function attemptMove(from, to) {
     // Local PvP opening lock: no Black move or premove is accepted before White's first move.
-    if(gameMode==='pvp'&&game.history().length===0&&game.get(from)?.color!=='w'){say('White must make the first move. Black cannot move or premove yet.');return;}
-    if(gameMode==='pvp'&&game.history().length===0&&game.turn()!=='w'){say('White must make the first move.');return;}
+    if(game.history().length===0&&game.get(from)?.color!=='w'){say('White must make the first move. Black cannot move or premove yet.');return;}
+    if(game.history().length===0&&game.turn()!=='w'){say('White must make the first move.');return;}
     if (premoveMode && gameMode==='ai' && (thinking || game.turn() !== humanSide)) { queuePremove(from,to,humanSide); return; }
     if (premoveMode && gameMode==='pvp' && game.get(from)?.color!==game.turn()) { const virtualPiece=buildPremovePosition().get(from);if(virtualPiece)queuePremove(from,to,virtualPiece.color);return; }
     if ((gameMode==='ai' && (thinking || game.turn() !== humanSide)) || (gameMode==='online' && (!onlineGameId || onlineGameStatus!=='active' || onlineBusy || game.turn()!==(onlineSide==='white'?'w':'b'))) || game.game_over() || clockExpired) return;
@@ -844,7 +845,7 @@
     const pieceEl=e.target.closest('.piece');
     if(!squareEl || !pieceEl) return;
     const from=squareEl.dataset.square;
-    if(gameMode==='pvp'&&game.history().length===0&&game.get(from)?.color==='b'){say('White must make the first move. Black cannot move or premove yet.');return;}
+    if(game.history().length===0&&game.get(from)?.color==='b'){say('White must make the first move. Black cannot move or premove yet.');return;}
     const piece=(premoveMode&&gameMode==='pvp'&&game.get(from)?.color!==game.turn())?buildPremovePosition().get(from):game.get(from);
     if(!piece || (gameMode==='pvp'?(piece.color!==game.turn()&&!(premoveMode&&piece.color!==game.turn())):piece.color!==humanSide)) return;
     const rect=pieceEl.getBoundingClientRect();
