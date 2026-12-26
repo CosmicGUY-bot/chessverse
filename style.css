@@ -421,3 +421,9 @@ select{background:#171917;border-color:#41443e;color:#f0f1ed}
 .premove-number-list{position:absolute;z-index:4;display:flex;align-items:center;gap:2px;max-width:calc(100% - 4px);padding:2px 4px;border-radius:10px;background:#17251eef;color:#c8f7a7;border:1px solid #c8f7a7;font:700 9px 'DM Sans',sans-serif;line-height:1.15;box-shadow:0 1px 4px #0008;pointer-events:none;white-space:nowrap;overflow:hidden;text-overflow:clip}.premove-from-numbers{left:3px;top:3px}.premove-to-numbers{right:3px;bottom:3px}
 .square.premove-from-square{box-shadow:inset 0 0 0 3px #d6b64c;}
 .square.premove-to-square{box-shadow:inset 0 0 0 2px #c8f7a7;}
+
+/* King safety states: soft red for check, solid red for checkmate. */
+.board .square{position:relative}
+.board .square.check-square{background:#d98b82!important;box-shadow:inset 0 0 0 3px #b84a45, inset 0 0 18px #b84a4570;}
+.board .square.checkmate-square{background:#bd2929!important;box-shadow:inset 0 0 0 3px #ff7777, inset 0 0 26px #710b0b;}
+.board .square.checkmate-square .piece{filter:drop-shadow(0 1px 2px #24000099)}
