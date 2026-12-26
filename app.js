@@ -1194,7 +1194,7 @@
       if(id!==analysisRequestId)return;
       const line=String(e.data||'');
       if(line.startsWith('info ')&&line.includes(' score ')){
-        const sc=parseScore(line,phase==='before'?beforeTurn:sideToMove);if(sc)lastScore=sc;
+        const sc=parseScore(line,phase==='before'?beforeTurn:sideToMove);if(sc){lastScore=sc;if(phase==='after'){analysisEvalByPly[analysisGame.history().length]=sc;renderAnalysisEval();}}
       }
       if(line.startsWith('bestmove ')){
         const uci=line.trim().split(/\s+/)[1];
