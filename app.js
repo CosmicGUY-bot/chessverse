@@ -40,12 +40,29 @@
     rows.unshift({date:new Date(gameStartedAt).toISOString(),mode:gameMode==='pvp'?'Local PvP':'vs Stockfish',result,moves:game.history(),pgn,fen:game.fen()});
     try{localStorage.setItem(LOCAL_MATCH_KEY,JSON.stringify(rows.slice(0,100)));savedGamePgn=pgn;renderLocalHistory();}catch(e){say('Could not save local match history: device storage is full.');}
   }
+  function legalPremoveMoves(from,color){
+    const piece=game.get(from);
+    if(!piece||piece.color!==color)return [];
+    try{
+      const fields=game.fen().split(' ');
+      fields[1]=color;
+      const position=new Chess(fields.join(' '));
+      return position.moves({square:from,verbose:true});
+    }catch(e){return [];}
+  }
   function queuePremove(from,to,color){
     if(!from||!to||from===to)return;
-    if(queuedPremoves.length>=8){say('Queue is full (maximum 8 premoves).');return;}
+    const piece=game.get(from);
+    if(!piece||piece.color!==color){say('That square does not contain your selected piece.');return;}
+    const legalTargets=legalPremoveMoves(from,color);
+    if(!legalTargets.some(m=>m.to===to)){
+      say('Illegal premove: '+from+' cannot move to '+to+'.');
+      clearSelection();render();return;
+    }
     if(queuedPremoves.some(p=>p.from===from&&p.to===to&&p.color===color))return;
-    queuedPremoves.push({from,to,color});clearSelection();render();
-    say('Premove '+queuedPremoves.length+' queued for '+(color==='w'?'White':'Black')+'.');
+    queuedPremoves.push({from,to,color});
+    clearSelection();render();
+    say('Premove #'+queuedPremoves.length+': '+from+' → '+to+' queued.');
   }
   function executeQueuedPremove(){
     if(!queuedPremoves.length||game.game_over()||clockExpired)return false;
@@ -267,10 +284,18 @@
       btn.setAttribute('role','gridcell');
       btn.setAttribute('aria-label', sq + (piece ? ' ' + (piece.color === 'w' ? 'white ' : 'black ') + piece.type : ' empty'));
       if (selected === sq) btn.classList.add('selected');
-      queuedPremoves.forEach(pm=>{
+      const premoveNumbers=[];
+      queuedPremoves.forEach((pm,index)=>{
         if(pm.from===sq) btn.classList.add('premove-from-square');
-        if(pm.to===sq) btn.classList.add('premove-to-square');
+        if(pm.to===sq){btn.classList.add('premove-to-square');premoveNumbers.push(index+1);}
       });
+      if(premoveNumbers.length){
+        const marks=document.createElement('span');
+        marks.className='premove-number-list';
+        marks.textContent=premoveNumbers.join(',');
+        marks.title=queuedPremoves.map((pm,index)=>({pm,index})).filter(x=>x.pm.to===sq).map(x=>'#'+(x.index+1)+' '+x.pm.from+' → '+x.pm.to).join(' · ');
+        btn.appendChild(marks);
+      }
       if (displayLastMove && (displayLastMove.from === sq || displayLastMove.to === sq)) btn.classList.add('last');
       if (legal.some(m => m.to === sq)) btn.classList.add(piece ? 'capture' : 'legal');
       if (piece) {
@@ -818,7 +843,7 @@
   function syncCustomTimeControls(){const show=$('time-control').value==='custom';$('custom-time-controls').hidden=!show;resetClock();render();say('Time control updated. Start a new game to use it.');}
   $('time-control').addEventListener('change',syncCustomTimeControls);
   ['custom-minutes','custom-increment'].forEach(id=>$(id).addEventListener('change',()=>{if($('time-control').value==='custom'){resetClock();render();say('Custom clock updated. Start a new game to use it.');}}));
-  $('premove-toggle').addEventListener('click',()=>{premoveMode=!premoveMode;if(!premoveMode){queuedPremoves=[];clearSelection();}render();say(premoveMode?'Premove enabled. Queue up to 8 moves for the side waiting to move.':'Premove disabled.');});
+  $('premove-toggle').addEventListener('click',()=>{premoveMode=!premoveMode;if(!premoveMode){queuedPremoves=[];clearSelection();}render();say(premoveMode?'Premove enabled. Queue unlimited moves; illegal destinations are blocked.':'Premove disabled.');});
   $('flip-board').addEventListener('click',()=>{flipped=!flipped;render();});
   $('undo').addEventListener('click',()=>{
     if (thinking) { engine.postMessage('stop'); thinking=false; }
