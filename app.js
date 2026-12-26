@@ -1065,13 +1065,22 @@
       analysisBoard.appendChild(btn);
     }
   }
+  let analysisEvalByPly=[{kind:'cp',value:0}];
+  function renderAnalysisEval(){
+    const score=analysisEvalByPly[analysisGame.history().length]||null;
+    const fill=$('analysis-eval-fill'),label=$('analysis-eval-score');if(!fill||!label)return;
+    if(!score){fill.style.height='50%';label.textContent='…';return;}
+    const white=score.kind==='mate'?(score.value>0?10:-10):score.value/100;
+    const pct=100/(1+Math.exp(-Math.max(-10,Math.min(10,white))*0.72));
+    fill.style.height=pct+'%';label.textContent=score.kind==='mate'?(score.value>0?'+M'+score.value:'-M'+Math.abs(score.value)):(score.value>=0?'+':'')+(score.value/100).toFixed(2);
+  }
   function renderAnalysisMoves(){
     const host=$('analysis-moves');if(!host)return;const hist=analysisGame.history({verbose:true});
     if(!hist.length){host.innerHTML='<span class="empty">No moves yet. White moves first.</span>';return;}
     host.innerHTML=Array.from({length:Math.ceil(hist.length/2)},(_,i)=>{
-      const w=hist[i*2],b=hist[i*2+1],entry=m=>m?'<span class="analysis-move">'+escapeHtml(m.san)+' <small>'+m.from+' → '+m.to+'</small></span>':'';
-      return '<div class="analysis-move-row"><b>'+(i+1)+'.</b>'+entry(w)+entry(b)+'</div>';
-    }).join('');host.scrollTop=host.scrollHeight;
+      const w=hist[i*2],b=hist[i*2+1],entry=(m,ply)=>m?'<span class="analysis-move">'+escapeHtml(m.san)+' <small>'+m.from+' → '+m.to+'</small><em class="analysis-move-eval">'+(analysisEvalByPly[ply]?analysisScoreLabel(analysisEvalByPly[ply]):'…')+'</em></span>':'';
+      return '<div class="analysis-move-row"><b>'+(i+1)+'.</b>'+entry(w,i*2+1)+entry(b,i*2+2)+'</div>';
+    }).join('');host.scrollTop=host.scrollHeight;renderAnalysisEval();
   }
   function analysisExplainMove(move){
     const names={p:'pawn',n:'knight',b:'bishop',r:'rook',q:'queen',k:'king'};
@@ -1148,6 +1157,7 @@
       const bestText=best?'Best move for '+(sideToMove==='w'?'White':'Black')+': '+best.from+' → '+best.to+' ('+best.san+'). ':'No legal best move was returned. ';
       if(best)showAnalysisArrow(best.from,best.to);
       const why=best?analysisWhy(best,afterFen):'';
+      analysisEvalByPly[analysisGame.history().length]=afterScore;renderAnalysisMoves();
       out.textContent='YOUR MOVE — '+analysisExplainMove(move)+' '+verdict+'BEST MOVE NOW — '+bestText+why;
       analysisEngine.onmessage=engineMessage;
     };
@@ -1184,12 +1194,12 @@
   }
   function resetAnalysisBoard(){
     if(analysisSearchHandler&&engine)engine.removeEventListener('message',analysisSearchHandler);
-    analysisRequestId++;analysisSearchHandler=null;analysisGame=new Chess('rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1');clearAnalysisArrow();analysisSelected=null;analysisLastMove=null;renderAnalysisBoard();renderAnalysisMoves();
+    analysisRequestId++;analysisSearchHandler=null;analysisGame=new Chess('rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1');analysisEvalByPly=[{kind:'cp',value:0}];clearAnalysisArrow();analysisSelected=null;analysisLastMove=null;renderAnalysisBoard();renderAnalysisMoves();
     $('analysis-explain').textContent='New analysis started. White moves first—select a piece, then its destination square.';
   }
   $('new-analysis')?.addEventListener('click',resetAnalysisBoard);
   $('analysis-reset')?.addEventListener('click',resetAnalysisBoard);
-  $('analysis-undo')?.addEventListener('click',()=>{const m=analysisGame.undo();if(m){analysisLastMove=null;analysisSelected=null;renderAnalysisBoard();renderAnalysisMoves();$('analysis-explain').textContent='Last move undone. Continue exploring the position.';}});
+  $('analysis-undo')?.addEventListener('click',()=>{const m=analysisGame.undo();if(m){analysisEvalByPly.length=analysisGame.history().length+1;analysisRequestId++;analysisLastMove=null;analysisSelected=null;renderAnalysisBoard();renderAnalysisMoves();$('analysis-explain').textContent='Last move undone. Continue exploring the position.';}});
   let analysisDragStart=null;
   if(analysisBoard){
     analysisBoard.addEventListener('pointerdown',e=>{
