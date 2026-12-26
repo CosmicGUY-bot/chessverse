@@ -44,10 +44,25 @@
     const piece=game.get(from);
     if(!piece||piece.color!==color)return [];
     try{
+      // Validate against the actual current board, not a guessed future position.
+      // A destination occupied by a friendly piece is never a valid premove.
       const fields=game.fen().split(' ');
       fields[1]=color;
+      fields[3]='-'; // en-passant rights cannot be assumed for an off-turn premove
       const position=new Chess(fields.join(' '));
-      return position.moves({square:from,verbose:true});
+      return position.moves({square:from,verbose:true}).filter(m=>{
+        const target=game.get(m.to);
+        if(target&&target.color===color)return false;
+        if(piece.type==='p'&&from[0]===m.to[0]){
+          if(target)return false;
+          const fromRank=Number(from[1]),toRank=Number(m.to[1]);
+          if(Math.abs(toRank-fromRank)===2){
+            const middle=from[0]+String((fromRank+toRank)/2);
+            if(game.get(middle))return false;
+          }
+        }
+        return true;
+      });
     }catch(e){return [];}
   }
   function queuePremove(from,to,color){
@@ -284,18 +299,21 @@
       btn.setAttribute('role','gridcell');
       btn.setAttribute('aria-label', sq + (piece ? ' ' + (piece.color === 'w' ? 'white ' : 'black ') + piece.type : ' empty'));
       if (selected === sq) btn.classList.add('selected');
-      const premoveNumbers=[];
+      const fromNumbers=[],toNumbers=[];
       queuedPremoves.forEach((pm,index)=>{
-        if(pm.from===sq) btn.classList.add('premove-from-square');
-        if(pm.to===sq){btn.classList.add('premove-to-square');premoveNumbers.push(index+1);}
+        if(pm.from===sq){btn.classList.add('premove-from-square');fromNumbers.push(index+1);}
+        if(pm.to===sq){btn.classList.add('premove-to-square');toNumbers.push(index+1);}
       });
-      if(premoveNumbers.length){
+      const addPremoveNumbers=(numbers,kind)=>{
+        if(!numbers.length)return;
         const marks=document.createElement('span');
-        marks.className='premove-number-list';
-        marks.textContent=premoveNumbers.join(',');
-        marks.title=queuedPremoves.map((pm,index)=>({pm,index})).filter(x=>x.pm.to===sq).map(x=>'#'+(x.index+1)+' '+x.pm.from+' → '+x.pm.to).join(' · ');
+        marks.className='premove-number-list '+(kind==='from'?'premove-from-numbers':'premove-to-numbers');
+        marks.textContent=numbers.map(n=>'#'+n).join(' ');
+        marks.title=queuedPremoves.map((pm,index)=>({pm,index})).filter(x=>(kind==='from'?x.pm.from:x.pm.to)===sq).map(x=>'#'+(x.index+1)+' '+x.pm.from+' → '+x.pm.to).join(' · ');
         btn.appendChild(marks);
-      }
+      };
+      addPremoveNumbers(fromNumbers,'from');
+      addPremoveNumbers(toNumbers,'to');
       if (displayLastMove && (displayLastMove.from === sq || displayLastMove.to === sq)) btn.classList.add('last');
       if (legal.some(m => m.to === sq)) btn.classList.add(piece ? 'capture' : 'legal');
       if (piece) {
@@ -398,6 +416,8 @@
     render();
   }
   function attemptMove(from, to) {
+    // In local PvP, White must make the first actual move. Black may only queue a premove.
+    if(gameMode==='pvp'&&game.history().length===0&&game.turn()!=='w'){say('White must make the first move.');return;}
     if (premoveMode && gameMode==='ai' && (thinking || game.turn() !== humanSide)) { queuePremove(from,to,humanSide); return; }
     if (premoveMode && gameMode==='pvp' && game.get(from)?.color!==game.turn()) { queuePremove(from,to,game.get(from)?.color); return; }
     if ((gameMode==='ai' && (thinking || game.turn() !== humanSide)) || (gameMode==='online' && (!onlineGameId || onlineGameStatus!=='active' || onlineBusy || game.turn()!==(onlineSide==='white'?'w':'b'))) || game.game_over() || clockExpired) return;
@@ -784,7 +804,9 @@
     gameMode=$('game-mode')?.value||'ai';
     if(gameMode==='online'){thinking=false;clearSelection();render();syncOnlinePanel();onlineSay(onlineUser?'Choose Find an opponent to start.':'Sign in with Google first.');return;}
     thinking=false; premoveMode=false; queuedPremoves=[];
-    game.reset(); gameStartedAt=Date.now(); savedGamePgn=''; humanSide=gameMode==='ai'?(Math.random()<0.5?'w':'b'):'w'; flipped=gameMode==='ai' && humanSide==='b'; reviewPosition=null; reviewIndex=-1; clearSelection(); lastMove=null; thinking=false; pendingPromotion=null; queuedPremoves=[]; resetClock();
+    game.reset(); // Standard chess start position always has White to move.
+    if(game.turn()!=='w')game.reset();
+    gameStartedAt=Date.now(); savedGamePgn=''; humanSide=gameMode==='ai'?(Math.random()<0.5?'w':'b'):'w'; flipped=gameMode==='ai' && humanSide==='b'; reviewPosition=null; reviewIndex=-1; clearSelection(); lastMove=null; thinking=false; pendingPromotion=null; queuedPremoves=[]; resetClock();
     $('promotion-modal').hidden=true;
     reviewResults=[]; $('review-output').innerHTML='<span class="empty">Play a game, then choose Review game.</span>';
     say(gameMode==='pvp' ? 'Local Player vs Player game started. White moves first.' : (humanSide==='b' ? (engineReady?'You are Black. Stockfish (White) moves first.':'You are Black. Loading Stockfish to move first…') : (engineReady ? 'You are White. Make the first move.' : 'You are White. Loading Stockfish…')));
