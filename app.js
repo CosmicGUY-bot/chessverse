@@ -414,9 +414,12 @@
     const bottomBar=document.querySelector('.board-panel > .bottom-player');
     const bottomName=bottomBar?.querySelector('b');
     const bottomStatus=$('turn-status');
-    // The board renderer rotates the initial position exactly 180 degrees
-    // when flipped: White is visually on top when flipped, Black otherwise.
-    const topColor=flipped?'White':'Black';
+    // Read the real piece colors from the rendered board. This remains
+    // correct if the user manually flips the board or a saved setting changes
+    // its orientation; never infer piece colors from the flip flag.
+    const renderedSquares=Array.from(boardEl.querySelectorAll('.square'));
+    const firstOccupied=renderedSquares.slice(0,8).map(el=>el.getAttribute('aria-label')||'').find(v=>/\b(?:white|black)\b/.test(v))||'';
+    const topColor=/\bwhite\b/.test(firstOccupied)?'White':'Black';
     const bottomColor=topColor==='White'?'Black':'White';
     const humanColor=humanSide==='w'?'White':'Black';
     const labelFor=color=>gameMode==='pvp'?(color==='White'?'Player 1':'Player 2'):gameMode==='online'?(color===(onlineSide==='white'?'White':'Black')?'You':'Opponent'):(color===humanColor?'You':'ChessVerse AI');
