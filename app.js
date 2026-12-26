@@ -757,7 +757,7 @@
     const pieceEl=e.target.closest('.piece');
     if(!squareEl || !pieceEl) return;
     const from=squareEl.dataset.square, piece=game.get(from);
-    if(!piece || (gameMode==='pvp'?piece.color!==game.turn():piece.color!==humanSide)) return;
+    if(!piece || (gameMode==='pvp'?(piece.color!==game.turn()&&!(premoveMode&&piece.color!==game.turn())):piece.color!==humanSide)) return;
     const rect=pieceEl.getBoundingClientRect();
     pointerDrag={pointerId:e.pointerId,from,startX:e.clientX,startY:e.clientY,dragging:false,offsetX:rect.width/2,offsetY:rect.height/2};
   });
