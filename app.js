@@ -19,15 +19,9 @@
   let gameMode = 'ai';
   let humanSide = 'w';
   const stockfishSide = () => humanSide === 'w' ? 'b' : 'w';
-  // Start with a fair random assignment, then alternate sides so repeated
-  // new games cannot keep assigning Black (or White) due to a streak.
-  const AI_SIDE_KEY='chessverse-last-ai-human-side-v1';
+  // Independently randomize the human side for every new bot game (50/50).
   function chooseHumanSide(){
-    let previous=null;
-    try{previous=localStorage.getItem(AI_SIDE_KEY);}catch(e){}
-    const chosen=previous==='w'?'b':previous==='b'?'w':((crypto.getRandomValues(new Uint8Array(1))[0]&1)?'b':'w');
-    try{localStorage.setItem(AI_SIDE_KEY,chosen);}catch(e){}
-    return chosen;
+    return (crypto.getRandomValues(new Uint8Array(1))[0]&1) ? 'b' : 'w';
   }
   let pointerDrag = null, dragGhost = null, suppressBoardClick = false;
   let reviewPosition = null, reviewIndex = -1;
@@ -406,27 +400,29 @@
       boardEl.appendChild(btn);
     }));
     $('turn-status').textContent = reviewPosition ? 'Reviewing move '+(reviewIndex+1) : (game.game_over() ? 'Game finished' : (gameMode==='pvp' ? (game.turn()==='w'?'White to move':'Black to move') : gameMode==='online' ? (game.turn()===(onlineSide==='white'?'w':'b')?'Your turn — '+(onlineSide==='white'?'White':'Black'):'Opponent to move') : (game.turn() === humanSide ? 'Your turn — '+(humanSide==='w'?'White':'Black') : 'Stockfish to move')));
-    // Bind the labels to the two player bars inside the board panel only.
-    // Do not use a document-wide .playerbar query: analysis/review bars can
-    // otherwise shift the indexes and put "You · White" over Black pieces.
+    // The board is oriented from the human player's side: their pieces and
+    // player bar are always at the bottom. Never infer colors from DOM labels.
     const topName=$('opponent-name');
     const topStatus=$('ai-status');
     const bottomBar=document.querySelector('.board-panel > .bottom-player');
+    const topBar=document.querySelector('.board-panel > .playerbar:not(.bottom-player)');
     const bottomName=bottomBar?.querySelector('b');
     const bottomStatus=$('turn-status');
-    // Read the real piece colors from the rendered board. This remains
-    // correct if the user manually flips the board or a saved setting changes
-    // its orientation; never infer piece colors from the flip flag.
-    const renderedSquares=Array.from(boardEl.querySelectorAll('.square'));
-    const firstOccupied=renderedSquares.slice(0,8).map(el=>el.getAttribute('aria-label')||'').find(v=>/\b(?:white|black)\b/.test(v))||'';
-    const topColor=/\bwhite\b/.test(firstOccupied)?'White':'Black';
-    const bottomColor=topColor==='White'?'Black':'White';
-    const humanColor=humanSide==='w'?'White':'Black';
-    const labelFor=color=>gameMode==='pvp'?(color==='White'?'Player 1':'Player 2'):gameMode==='online'?(color===(onlineSide==='white'?'White':'Black')?'You':'Opponent'):(color===humanColor?'You':'ChessVerse AI');
+    const playerColor=gameMode==='online'?(onlineSide==='white'?'White':'Black'):(gameMode==='pvp'?'White':(humanSide==='w'?'White':'Black'));
+    const topColor=flipped?'White':'Black';
+    const bottomColor=flipped?'Black':'White';
+    const humanColor=playerColor;
+    const labelFor=color=>gameMode==='pvp'?(color==='White'?'Player 1':'Player 2'):gameMode==='online'?(color===playerColor?'You':'Opponent'):(color===humanColor?'You':'ChessVerse AI');
     if(topName)topName.textContent=topColor+' · '+labelFor(topColor);
     if(bottomName)bottomName.textContent=bottomColor+' · '+labelFor(bottomColor);
-    if(topStatus)topStatus.textContent=gameMode==='pvp'?'Local player':gameMode==='online'?'Online match':(topColor===humanColor?'Player':'Computer opponent');
-    if(bottomStatus)bottomStatus.textContent=reviewPosition?'Reviewing move '+(reviewIndex+1):(game.game_over()?'Game finished':(gameMode==='pvp'?(game.turn()==='w'?'White to move':'Black to move'):gameMode==='online'?(game.turn()===(onlineSide==='white'?'w':'b')?'Your turn — '+(onlineSide==='white'?'White':'Black'):'Opponent to move'):(game.turn()===humanSide?'Your turn — '+humanColor:'Stockfish to move')));
+    if(topStatus)topStatus.textContent=gameMode==='pvp'?'Local player':gameMode==='online'?'Online match':(topColor===humanColor?'Your side':'Computer opponent');
+    if(bottomStatus)bottomStatus.textContent=reviewPosition?'Reviewing move '+(reviewIndex+1):(game.game_over()?'Game finished':(gameMode==='pvp'?(game.turn()==='w'?'White to move':'Black to move'):gameMode==='online'?(game.turn()===(onlineSide==='white'?'w':'b')?'Your turn — '+playerColor:'Opponent to move'):(game.turn()===humanSide?'Your turn — '+humanColor:'Stockfish to move')));
+    // Attach each clock beside the matching color's name, just like chess.com.
+    const whiteClock=$('white-clock'), blackClock=$('black-clock');
+    const topClock=topColor==='White'?whiteClock:blackClock;
+    const bottomClock=bottomColor==='White'?whiteClock:blackClock;
+    if(topClock&&topBar)topBar.appendChild(topClock);
+    if(bottomClock&&bottomBar)bottomBar.appendChild(bottomClock);
     $('game-state').textContent = reviewPosition ? 'REVIEW' : (game.game_over() ? 'FINISHED' : (thinking ? 'THINKING' : 'IN PLAY'));
     $('ai-status').textContent = gameMode==='pvp' ? 'Two local players' : (engineFailed ? 'Engine unavailable' : (thinking ? 'Stockfish is thinking…' : 'Stockfish 19 Lite opponent'));
     if($('ai-level-label'))$('ai-level-label').textContent=gameMode==='pvp'?'P1':gameMode==='online'?'ONLINE':'Level '+level();
