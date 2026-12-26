@@ -17,6 +17,8 @@
   const pieceGlyph = (color,type) => ({k:'♚',q:'♛',r:'♜',b:'♝',n:'♞',p:'♟'}[type] || '') ;
   let selected = null, legal = [], flipped = false, thinking = false, lastMove = null;
   let gameMode = 'ai';
+  let humanSide = 'w';
+  const stockfishSide = () => humanSide === 'w' ? 'b' : 'w';
   let pointerDrag = null, dragGhost = null, suppressBoardClick = false;
   let reviewPosition = null, reviewIndex = -1;
   let engine = null, engineReady = false, pendingPromotion = null, dragFrom = null;
@@ -257,7 +259,7 @@
       });
       boardEl.appendChild(btn);
     }));
-    $('turn-status').textContent = reviewPosition ? 'Reviewing move '+(reviewIndex+1) : (game.game_over() ? 'Game finished' : (gameMode==='pvp' ? (game.turn()==='w'?'White to move':'Black to move') : gameMode==='online' ? (game.turn()===(onlineSide==='white'?'w':'b')?'Your turn — '+(onlineSide==='white'?'White':'Black'):'Opponent to move') : (game.turn() === 'w' ? 'Your turn — White' : 'Stockfish to move')));
+    $('turn-status').textContent = reviewPosition ? 'Reviewing move '+(reviewIndex+1) : (game.game_over() ? 'Game finished' : (gameMode==='pvp' ? (game.turn()==='w'?'White to move':'Black to move') : gameMode==='online' ? (game.turn()===(onlineSide==='white'?'w':'b')?'Your turn — '+(onlineSide==='white'?'White':'Black'):'Opponent to move') : (game.turn() === humanSide ? 'Your turn — '+(humanSide==='w'?'White':'Black') : 'Stockfish to move')));
     const bars=document.querySelectorAll('.playerbar b');
     const smalls=document.querySelectorAll('.playerbar small');
     if(bars[0])bars[0].textContent=gameMode==='pvp'?'White':gameMode==='online'?(onlineSide==='white'?'You · White':'Opponent · White'):'ChessVerse AI';
@@ -307,7 +309,7 @@
     say('Premove '+queuedPremoves.length+' queued: '+from.toUpperCase()+' to '+to.toUpperCase()+'.');
   }
   function executePremove() {
-    if(!queuedPremoves.length || game.turn()!=='w' || game.game_over() || clockExpired) return false;
+    if(!queuedPremoves.length || game.turn()!==humanSide || game.game_over() || clockExpired) return false;
     const p=queuedPremoves.shift();
     const m=game.move({from:p.from,to:p.to,promotion:'q'});
     if(m){lastMove=m;playMoveSound(m);clearSelection();addIncrement('w');renderAnimatedMove(m);if(game.game_over())finish();else window.setTimeout(aiMove,100);return true;}
@@ -317,18 +319,18 @@
   }
   function onSquare(sq) {
     if (game.game_over() || clockExpired || pendingPromotion) return;
-    if (gameMode==='ai' && (thinking || game.turn() !== 'w') && premoveMode) {
+    if (gameMode==='ai' && (thinking || game.turn() !== humanSide) && premoveMode) {
       const p=game.get(sq);
       if(selected && sq!==selected){ queuePremove(selected,sq); return; }
-      if(p && p.color==='w'){ selected=sq; legal=[]; render(); return; }
+      if(p && p.color===humanSide){ selected=sq; legal=[]; render(); return; }
       if(selected){ clearSelection(); render(); } return;
     }
-    if (gameMode==='ai' && (thinking || game.turn() !== 'w')) return;
+    if (gameMode==='ai' && (thinking || game.turn() !== humanSide)) return;
     const p = game.get(sq);
     // If a piece is already selected, clicking any legal destination (including an
     // occupied enemy square) must move/capture. Check this BEFORE rejecting enemy pieces.
     if (selected && legal.some(m => m.to === sq)) { attemptMove(selected, sq); return; }
-    const canSelect = p && (gameMode==='pvp' ? p.color===game.turn() : gameMode==='online' ? p.color===(onlineSide==='white'?'w':'b') : p.color==='w');
+    const canSelect = p && (gameMode==='pvp' ? p.color===game.turn() : gameMode==='online' ? p.color===(onlineSide==='white'?'w':'b') : p.color===humanSide);
     if (canSelect) {
       selected = sq;
       legal = game.moves({square:sq, verbose:true});
@@ -338,8 +340,8 @@
     render();
   }
   function attemptMove(from, to) {
-    if (gameMode==='ai' && (thinking || game.turn() !== 'w') && premoveMode) { queuePremove(from,to); return; }
-    if ((gameMode==='ai' && (thinking || game.turn() !== 'w')) || (gameMode==='online' && (!onlineGameId || onlineGameStatus!=='active' || onlineBusy || game.turn()!==(onlineSide==='white'?'w':'b'))) || game.game_over() || clockExpired) return;
+    if (gameMode==='ai' && (thinking || game.turn() !== humanSide) && premoveMode) { queuePremove(from,to); return; }
+    if ((gameMode==='ai' && (thinking || game.turn() !== humanSide)) || (gameMode==='online' && (!onlineGameId || onlineGameStatus!=='active' || onlineBusy || game.turn()!==(onlineSide==='white'?'w':'b'))) || game.game_over() || clockExpired) return;
     const candidates = game.moves({square:from, verbose:true}).filter(m => m.to === to);
     if (!candidates.length) { clearSelection(); render(); return; }
     const promotes = candidates.some(m => m.flags && m.flags.indexOf('p') !== -1);
@@ -365,7 +367,7 @@
     if (!move) { render(); return; }
     lastMove = move; playMoveSound(move); addIncrement(move.color); renderAnimatedMove(move);
     if (game.game_over()) { finish(); return; }
-    if(gameMode==='ai' && game.turn()==='b') window.setTimeout(aiMove, 120);
+    if(gameMode==='ai' && game.turn()===stockfishSide()) window.setTimeout(aiMove, 120);
   }
   function initEngine() {
     try {
@@ -385,7 +387,7 @@
         const line = String(e.data || '');
         if(line.startsWith('info ') && line.includes(' score ')) {
           const sm=line.match(/\\bscore\\s+(cp|mate)\\s+(-?\\d+)/);
-          if(sm){let v=Number(sm[2]);if(game.turn()==='b')v=-v;if(sm[1]==='cp')updateEvaluation(v/100);else updateEvaluation(0,v);}
+          if(sm){let v=Number(sm[2]);if(game.turn()===stockfishSide())v=-v;if(sm[1]==='cp')updateEvaluation(v/100);else updateEvaluation(0,v);}
         }
         if (line.startsWith('CHESSVERSE_ENGINE_LOAD_ERROR:')) {
           window.clearTimeout(loadTimeout);
@@ -395,10 +397,10 @@
           render(); return;
         }
         if (line === 'uciok') engine.postMessage('isready');
-        if (line === 'readyok') { window.clearTimeout(loadTimeout); engineReady = true; engineFailed = false; $('ai-status').textContent = 'Stockfish ready'; say('Stockfish 19 Lite engine ready. Make your move.'); render(); }
+        if (line === 'readyok') { window.clearTimeout(loadTimeout); engineReady = true; engineFailed = false; $('ai-status').textContent = 'Stockfish ready'; say(humanSide==='b' && gameMode==='ai' && game.history().length===0 ? 'Stockfish (White) moves first.' : 'Stockfish 19 Lite engine ready.'); render(); if(gameMode==='ai' && game.turn()===stockfishSide()) window.setTimeout(aiMove,120); }
         if (line.startsWith('bestmove ')) {
           const uci = line.split(/\s+/)[1];
-          if (uci && uci !== '(none)' && thinking && gameMode==='ai' && game.turn()==='b') {
+          if (uci && uci !== '(none)' && thinking && gameMode==='ai' && game.turn()===stockfishSide()) {
             const move = game.move({from:uci.slice(0,2),to:uci.slice(2,4),promotion:uci[4] || 'q'});
             if (move) { lastMove = move; playMoveSound(move); addIncrement('b'); }
           }
@@ -413,7 +415,7 @@
   function aiMove() {
     // Stockfish is Black in Player vs Bot. Never let an unsolicited/stale
     // engine callback make the opening move for Black.
-    if (gameMode!=='ai' || game.game_over() || game.turn()!=='b' || thinking) return;
+    if (gameMode!=='ai' || game.game_over() || game.turn()!==stockfishSide() || thinking) return;
     if (!engine || !engineReady) { say('Stockfish is still loading. Please wait a moment.'); return; }
     thinking = true; render();
     engine.postMessage('stop');
@@ -711,20 +713,21 @@
     gameMode=$('game-mode')?.value||'ai';
     if(gameMode==='online'){thinking=false;clearSelection();render();syncOnlinePanel();onlineSay(onlineUser?'Choose Find an opponent to start.':'Sign in with Google first.');return;}
     thinking=false; premoveMode=false; queuedPremoves=[];
-    game.reset(); reviewPosition=null; reviewIndex=-1; clearSelection(); lastMove=null; thinking=false; pendingPromotion=null; queuedPremoves=[]; resetClock();
+    game.reset(); humanSide=gameMode==='ai'?(Math.random()<0.5?'w':'b'):'w'; flipped=gameMode==='ai' && humanSide==='b'; reviewPosition=null; reviewIndex=-1; clearSelection(); lastMove=null; thinking=false; pendingPromotion=null; queuedPremoves=[]; resetClock();
     $('promotion-modal').hidden=true;
     reviewResults=[]; $('review-output').innerHTML='<span class="empty">Play a game, then choose Review game.</span>';
-    say(gameMode==='pvp' ? 'Local Player vs Player game started. White moves first.' : (engineReady ? 'New game started. You play White.' : 'New game started. Loading Stockfish…'));
+    say(gameMode==='pvp' ? 'Local Player vs Player game started. White moves first.' : (humanSide==='b' ? (engineReady?'You are Black. Stockfish (White) moves first.':'You are Black. Loading Stockfish to move first…') : (engineReady ? 'You are White. Make the first move.' : 'You are White. Loading Stockfish…')));
     render();
+    if(gameMode==='ai' && humanSide==='b' && engineReady) window.setTimeout(aiMove,120);
   }
   // Pointer-based drag: avoids unreliable native HTML5 drag behaviour and supports trackpads/touch.
   boardEl.addEventListener('pointerdown', e => {
-    if (reviewPosition || (gameMode==='ai' && (!premoveMode) && (thinking || game.turn() !== 'w')) || (gameMode==='online' && (!onlineGameId || onlineGameStatus!=='active' || onlineBusy || game.turn()!==(onlineSide==='white'?'w':'b'))) || game.game_over() || clockExpired) return;
+    if (reviewPosition || (gameMode==='ai' && (!premoveMode) && (thinking || game.turn() !== humanSide)) || (gameMode==='online' && (!onlineGameId || onlineGameStatus!=='active' || onlineBusy || game.turn()!==(onlineSide==='white'?'w':'b'))) || game.game_over() || clockExpired) return;
     const squareEl=e.target.closest('.square');
     const pieceEl=e.target.closest('.piece');
     if(!squareEl || !pieceEl) return;
     const from=squareEl.dataset.square, piece=game.get(from);
-    if(!piece || (gameMode==='pvp'?piece.color!==game.turn():piece.color!=='w')) return;
+    if(!piece || (gameMode==='pvp'?piece.color!==game.turn():piece.color!==humanSide)) return;
     const rect=pieceEl.getBoundingClientRect();
     pointerDrag={pointerId:e.pointerId,from,startX:e.clientX,startY:e.clientY,dragging:false,offsetX:rect.width/2,offsetY:rect.height/2};
   });
@@ -741,7 +744,7 @@
       }
       const sourceSquare=boardEl.querySelector('[data-square="'+pointerDrag.from+'"]');
       if(sourceSquare) sourceSquare.classList.add('drag-source');
-      selected=pointerDrag.from;legal=(gameMode==='ai' && (thinking || game.turn()!=='w')) ? [] : game.moves({square:pointerDrag.from,verbose:true});
+      selected=pointerDrag.from;legal=(gameMode==='ai' && (thinking || game.turn()!==humanSide)) ? [] : game.moves({square:pointerDrag.from,verbose:true});
       boardEl.querySelectorAll('.square').forEach(el=>{if(legal.some(m=>m.to===el.dataset.square))el.classList.add('legal');});
     }
     if(pointerDrag.dragging && dragGhost) dragGhost.style.transform='translate3d('+(e.clientX-pointerDrag.offsetX)+'px,'+(e.clientY-pointerDrag.offsetY)+'px,0)';
@@ -779,11 +782,11 @@
   $('flip-board').addEventListener('click',()=>{flipped=!flipped;render();});
   $('undo').addEventListener('click',()=>{
     if (thinking) { engine.postMessage('stop'); thinking=false; }
-    game.undo(); if (gameMode==='ai' && game.turn()==='b') game.undo();
+    game.undo(); if (gameMode==='ai' && game.turn()!==humanSide && game.history().length) game.undo();
     queuedPremoves=[]; resetClock(); clearSelection(); lastMove=null; render(); say('Your last turn was undone.');
   });
   $('hint').addEventListener('click',()=>{
-    if (!engine || !engineReady || game.game_over() || game.turn()!=='w' || thinking) { say('Hint is available on your turn after Stockfish loads.'); return; }
+    if (!engine || !engineReady || game.game_over() || game.turn()!==humanSide || thinking) { say('Hint is available on your turn after Stockfish loads.'); return; }
     say('Finding a strong move…');
     const hintWorker = engine;
     const handler = e => {
