@@ -520,6 +520,7 @@
     const analysis=document.querySelector('.analysis');
     if(analysis) analysis.classList.remove('review-active');
     const play=document.getElementById('play');
+    navigateView(gameMode==='online'?'online':gameMode==='pvp'?'pvp':'bot',false);
     if(play) play.scrollIntoView({behavior:'smooth',block:'start'});
   }
   function renderReviewDetail(index) {
