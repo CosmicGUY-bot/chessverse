@@ -108,7 +108,15 @@
     const at=queuedPremoves.findIndex(p=>p.color===game.turn());
     if(at<0)return false;
     const p=queuedPremoves.splice(at,1)[0];
-    const move=game.move({from:p.from,to:p.to,promotion:'q'});
+    const candidates=game.moves({square:p.from,verbose:true}).filter(m=>m.to===p.to);
+    const promotionMove=candidates.find(m=>m.flags&&m.flags.indexOf('p')!==-1);
+    if(promotionMove){
+      // A queued promotion must still let the player choose Q/R/B/N.
+      showPromotion(p.from,p.to);
+      say('Choose the piece for your promotion.');
+      return true;
+    }
+    const move=game.move({from:p.from,to:p.to});
     if(!move){say('A queued premove was no longer legal and was skipped.');render();return false;}
     lastMove=move;playMoveSound(move);clearSelection();addIncrement(move.color);renderAnimatedMove(move);
     if(game.game_over())finish();
@@ -400,10 +408,15 @@
     $('turn-status').textContent = reviewPosition ? 'Reviewing move '+(reviewIndex+1) : (game.game_over() ? 'Game finished' : (gameMode==='pvp' ? (game.turn()==='w'?'White to move':'Black to move') : gameMode==='online' ? (game.turn()===(onlineSide==='white'?'w':'b')?'Your turn — '+(onlineSide==='white'?'White':'Black'):'Opponent to move') : (game.turn() === humanSide ? 'Your turn — '+(humanSide==='w'?'White':'Black') : 'Stockfish to move')));
     const bars=document.querySelectorAll('.playerbar b');
     const smalls=document.querySelectorAll('.playerbar small');
-    const topColor=flipped?'White':'Black',bottomColor=flipped?'Black':'White';
-    if(bars[0])bars[0].textContent=gameMode==='pvp'?topColor+' · Player 2':gameMode==='online'?(topColor==='White'?(onlineSide==='white'?'You · White':'Opponent · White'):(onlineSide==='black'?'You · Black':'Opponent · Black')):(topColor+' · '+(topColor===(humanSide==='w'?'White':'Black')?'You':'ChessVerse AI'));
+    // Determine the actual color at the visually top and bottom of the board
+    // from the rendered square order, rather than assuming the flip flag maps
+    // to the playerbar order.
+    const visibleSquares=Array.from(boardEl.querySelectorAll('.square'));
+    const topColor=(visibleSquares.slice(0,8).map(el=>el.getAttribute('aria-label')||'').find(v=>/ white /.test(v))?'White':'Black');
+    const bottomColor=topColor==='White'?'Black':'White';
+    if(bars[0])bars[0].textContent=gameMode==='pvp'?topColor+' · '+(topColor==='White'?'Player 1':'Player 2'):gameMode==='online'?(topColor==='White'?(onlineSide==='white'?'You · White':'Opponent · White'):(onlineSide==='black'?'You · Black':'Opponent · Black')):(topColor+' · '+(topColor===(humanSide==='w'?'White':'Black')?'You':'ChessVerse AI'));
     if(smalls[0])smalls[0].textContent=gameMode==='pvp'?'Local player':gameMode==='online'?'Online match':(topColor===(humanSide==='w'?'White':'Black')?'Player':'Computer opponent');
-    if(bars[1])bars[1].textContent=gameMode==='pvp'?bottomColor+' · Player 1':gameMode==='online'?(bottomColor==='White'?(onlineSide==='white'?'You · White':'Opponent · White'):(onlineSide==='black'?'You · Black':'Opponent · Black')):(bottomColor+' · '+(bottomColor===(humanSide==='w'?'White':'Black')?'You':'ChessVerse AI'));
+    if(bars[1])bars[1].textContent=gameMode==='pvp'?bottomColor+' · '+(bottomColor==='White'?'Player 1':'Player 2'):gameMode==='online'?(bottomColor==='White'?(onlineSide==='white'?'You · White':'Opponent · White'):(onlineSide==='black'?'You · Black':'Opponent · Black')):(bottomColor+' · '+(bottomColor===(humanSide==='w'?'White':'Black')?'You':'ChessVerse AI'));
     if(smalls[1])smalls[1].textContent=gameMode==='pvp'?'Local player':gameMode==='online'?'Online match':(bottomColor===(humanSide==='w'?'White':'Black')?'Player':'Computer opponent');
     $('game-state').textContent = reviewPosition ? 'REVIEW' : (game.game_over() ? 'FINISHED' : (thinking ? 'THINKING' : 'IN PLAY'));
     $('ai-status').textContent = gameMode==='pvp' ? 'Two local players' : (engineFailed ? 'Engine unavailable' : (thinking ? 'Stockfish is thinking…' : 'Stockfish 19 Lite opponent'));
@@ -501,7 +514,22 @@
     [['q','Queen'],['r','Rook'],['b','Bishop'],['n','Knight']].forEach(([type,label]) => {
       const b = document.createElement('button'); b.className='promotion-choice';
       b.innerHTML = '<span class="promotion-piece '+(game.turn()==='w'?'piece-white':'piece-black')+'">'+pieceGlyph(game.turn(),type)+'</span><small>'+label+'</small>';
-      b.addEventListener('click', () => { const p = pendingPromotion; pendingPromotion = null; modal.hidden = true; commitMove(p.from,p.to,type); });
+      b.type='button';
+      b.setAttribute('aria-label','Promote pawn to '+label);
+      b.addEventListener('click', e => {
+        e.preventDefault(); e.stopPropagation();
+        const p=pendingPromotion;
+        if(!p)return;
+        // Keep the pending choice until the move is successfully committed.
+        if(gameMode==='online'){pendingPromotion=null;modal.hidden=true;onlineCommitMove(p.from,p.to,type);return;}
+        const move=game.move({from:p.from,to:p.to,promotion:type});
+        if(!move){say('That promotion could not be applied. Please choose again.');return;}
+        pendingPromotion=null;modal.hidden=true;clearSelection();
+        lastMove=move;playMoveSound(move);addIncrement(move.color);renderAnimatedMove(move);
+        if(game.game_over())finish();
+        else if(gameMode==='ai'&&game.turn()===stockfishSide())window.setTimeout(aiMove,120);
+        else if(gameMode==='pvp'&&premoveMode)window.setTimeout(executeQueuedPremove,80);
+      });
       $('promotion-options').appendChild(b);
     });
   }
