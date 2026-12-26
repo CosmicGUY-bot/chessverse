@@ -19,6 +19,16 @@
   let gameMode = 'ai';
   let humanSide = 'w';
   const stockfishSide = () => humanSide === 'w' ? 'b' : 'w';
+  // Randomize the first assignment, then alternate so every pair of AI games
+  // gives the player one White game and one Black game (no repeated-side streaks).
+  const AI_SIDE_KEY='chessverse-last-ai-human-side-v1';
+  function chooseHumanSide(){
+    let previous=null;
+    try{previous=localStorage.getItem(AI_SIDE_KEY);}catch(e){}
+    const chosen=previous==='w'?'b':previous==='b'?'w':(crypto.getRandomValues(new Uint8Array(1))[0]&1?'b':'w');
+    try{localStorage.setItem(AI_SIDE_KEY,chosen);}catch(e){}
+    return chosen;
+  }
   let pointerDrag = null, dragGhost = null, suppressBoardClick = false;
   let reviewPosition = null, reviewIndex = -1;
   let engine = null, engineReady = false, pendingPromotion = null, dragFrom = null;
@@ -538,7 +548,7 @@
           const uci = line.split(/\s+/)[1];
           if (uci && uci !== '(none)' && thinking && gameMode==='ai' && game.turn()===stockfishSide()) {
             const move = game.move({from:uci.slice(0,2),to:uci.slice(2,4),promotion:uci[4] || 'q'});
-            if (move) { lastMove = move; playMoveSound(move); addIncrement('b'); }
+            if (move) { lastMove = move; playMoveSound(move); addIncrement(move.color); }
           }
           thinking = false; if(lastMove) renderAnimatedMove(lastMove); else render();
           if (game.game_over()) finish(); else { say('Your turn. Stockfish has moved.'); executePremove(); }
@@ -862,12 +872,16 @@
     thinking=false; premoveMode=false; queuedPremoves=[];
     game.reset(); // Standard chess start position always has White to move.
     if(game.turn()!=='w')game.reset();
-    gameStartedAt=Date.now(); savedGamePgn=''; humanSide=gameMode==='ai'?(Math.random()<0.5?'w':'b'):'w'; flipped=gameMode==='ai' && humanSide==='b'; reviewPosition=null; reviewIndex=-1; clearSelection(); lastMove=null; thinking=false; pendingPromotion=null; queuedPremoves=[]; resetClock();
+    gameStartedAt=Date.now(); savedGamePgn=''; humanSide=gameMode==='ai'?chooseHumanSide():'w'; flipped=gameMode==='ai' && humanSide==='b'; reviewPosition=null; reviewIndex=-1; clearSelection(); lastMove=null; thinking=false; pendingPromotion=null; queuedPremoves=[]; resetClock();
     $('promotion-modal').hidden=true;
     reviewResults=[]; $('review-output').innerHTML='<span class="empty">Play a game, then choose Review game.</span>';
     say(gameMode==='pvp' ? 'Local Player vs Player game started. White moves first.' : (humanSide==='b' ? (engineReady?'You are Black. Stockfish (White) moves first.':'You are Black. Loading Stockfish to move first…') : (engineReady ? 'You are White. Make the first move.' : 'You are White. Loading Stockfish…')));
     render(); renderLocalHistory();
-    if(gameMode==='ai' && humanSide==='b') scheduleAIMove(120);
+    // If the player is Black, Stockfish owns White and must make move one.
+    if(gameMode==='ai' && humanSide==='b'){
+      say(engineReady?'You are Black. Stockfish (White) is making the first move.':'You are Black. Waiting for Stockfish (White) to make the first move…');
+      scheduleAIMove(120);
+    }
   }
   // Pointer-based drag: avoids unreliable native HTML5 drag behaviour and supports trackpads/touch.
   boardEl.addEventListener('pointerdown', e => {
