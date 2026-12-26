@@ -325,10 +325,16 @@
     }
     if (gameMode==='ai' && (thinking || game.turn() !== 'w')) return;
     const p = game.get(sq);
-    if(p && p.color!==game.turn()){clearSelection();render();return;}
+    // If a piece is already selected, clicking any legal destination (including an
+    // occupied enemy square) must move/capture. Check this BEFORE rejecting enemy pieces.
     if (selected && legal.some(m => m.to === sq)) { attemptMove(selected, sq); return; }
-    if (p && (gameMode==='pvp' ? p.color===game.turn() : gameMode==='online' ? p.color===(onlineSide==='white'?'w':'b') : p.color==='w')) { selected = sq; legal = game.moves({square:sq, verbose:true}); }
-    else clearSelection();
+    const canSelect = p && (gameMode==='pvp' ? p.color===game.turn() : gameMode==='online' ? p.color===(onlineSide==='white'?'w':'b') : p.color==='w');
+    if (canSelect) {
+      selected = sq;
+      legal = game.moves({square:sq, verbose:true});
+    } else {
+      clearSelection();
+    }
     render();
   }
   function attemptMove(from, to) {
@@ -725,7 +731,7 @@
     const dx=e.clientX-pointerDrag.startX,dy=e.clientY-pointerDrag.startY;
     if(!pointerDrag.dragging && Math.hypot(dx,dy)>7){
       pointerDrag.dragging=true;
-      const source=boardEl.querySelector('[data-square="'+pointerDrag.from+'"] .piece img');
+      const source=boardEl.querySelector('[data-square="'+pointerDrag.from+'"] .piece-model');
       if(source){
         dragGhost=source.cloneNode(true);
         Object.assign(dragGhost.style,{position:'fixed',left:'0',top:'0',width:source.getBoundingClientRect().width+'px',height:source.getBoundingClientRect().height+'px',pointerEvents:'none',zIndex:'99999',transform:'translate3d('+(e.clientX-pointerDrag.offsetX)+'px,'+(e.clientY-pointerDrag.offsetY)+'px,0)',filter:'drop-shadow(0 5px 7px #0008)'});
