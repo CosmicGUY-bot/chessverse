@@ -78,6 +78,7 @@
     }catch(e){return [];}
   }
   function queuePremove(from,to,color){
+    if(gameMode==='pvp'&&game.history().length===0&&color==='b'){say('White must make the first move. Black premoves are locked until then.');return;}
     if(!from||!to||from===to)return;
     const virtual=buildPremovePosition();
     const piece=virtual.get(from);
@@ -405,6 +406,9 @@
   }
   function onSquare(sq) {
     if (game.game_over() || clockExpired || pendingPromotion) return;
+    if(gameMode==='pvp'&&game.history().length===0&&game.get(sq)?.color==='b'){
+      say('White must make the first move. Black cannot move or premove yet.');return;
+    }
     const virtualCandidate=premoveMode&&gameMode==='pvp'?buildPremovePosition().get(sq):game.get(sq);
     if(premoveMode && (gameMode==='ai' && (thinking || game.turn()!==humanSide) || gameMode==='pvp' && (selected || (virtualCandidate&&virtualCandidate.color!==game.turn())))){
       const virtual=buildPremovePosition();
@@ -435,7 +439,8 @@
     render();
   }
   function attemptMove(from, to) {
-    // In local PvP, White must make the first actual move. Black may only queue a premove.
+    // Local PvP opening lock: no Black move or premove is accepted before White's first move.
+    if(gameMode==='pvp'&&game.history().length===0&&game.get(from)?.color!=='w'){say('White must make the first move. Black cannot move or premove yet.');return;}
     if(gameMode==='pvp'&&game.history().length===0&&game.turn()!=='w'){say('White must make the first move.');return;}
     if (premoveMode && gameMode==='ai' && (thinking || game.turn() !== humanSide)) { queuePremove(from,to,humanSide); return; }
     if (premoveMode && gameMode==='pvp' && game.get(from)?.color!==game.turn()) { const virtualPiece=buildPremovePosition().get(from);if(virtualPiece)queuePremove(from,to,virtualPiece.color);return; }
@@ -838,7 +843,9 @@
     const squareEl=e.target.closest('.square');
     const pieceEl=e.target.closest('.piece');
     if(!squareEl || !pieceEl) return;
-    const from=squareEl.dataset.square, piece=(premoveMode&&gameMode==='pvp'&&game.get(from)?.color!==game.turn())?buildPremovePosition().get(from):game.get(from);
+    const from=squareEl.dataset.square;
+    if(gameMode==='pvp'&&game.history().length===0&&game.get(from)?.color==='b'){say('White must make the first move. Black cannot move or premove yet.');return;}
+    const piece=(premoveMode&&gameMode==='pvp'&&game.get(from)?.color!==game.turn())?buildPremovePosition().get(from):game.get(from);
     if(!piece || (gameMode==='pvp'?(piece.color!==game.turn()&&!(premoveMode&&piece.color!==game.turn())):piece.color!==humanSide)) return;
     const rect=pieceEl.getBoundingClientRect();
     pointerDrag={pointerId:e.pointerId,from,startX:e.clientX,startY:e.clientY,dragging:false,offsetX:rect.width/2,offsetY:rect.height/2};
@@ -925,11 +932,12 @@
 
   // App navigation: each play mode gets its own entry while sharing the same stable game engine.
   function navigateView(name, resetMode=true){
-    const views={home:'home-view',online:'play-view',bot:'play-view',pvp:'play-view',analysis:'analysis-view',settings:'settings-view',info:'info-view'};
+    const views={home:'home-view',online:'play-view',bot:'play-view',pvp:'play-view',history:'history-view',analysis:'analysis-view',settings:'settings-view',info:'info-view'};
     document.querySelectorAll('.app-view').forEach(v=>v.classList.remove('active'));
     const target=document.getElementById(views[name]||'home-view');if(target)target.classList.add('active');
     document.querySelectorAll('[data-nav]').forEach(b=>b.classList.toggle('active',b.dataset.nav===name));
     const modes={online:'online',bot:'ai',pvp:'pvp'};
+    if(name==='history')renderLocalHistory();
     if(modes[name]){
       const mode=modes[name],changed=$('game-mode').value!==mode;
       $('game-mode').value=mode;
