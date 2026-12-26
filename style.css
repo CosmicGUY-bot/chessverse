@@ -606,3 +606,18 @@ select{background:#171917;border-color:#41443e;color:#f0f1ed}
 .game-move-nav button:disabled{opacity:.3}
 .playerbar{flex-wrap:nowrap}
 @media(max-width:420px){.game-move-nav{gap:2px;margin-left:0;padding:1px 2px}.game-move-nav button{width:23px;height:24px;font-size:18px}.game-move-nav span{min-width:31px;font-size:8px}}
+
+
+/* Keep analysis navigation beside the board title, not below the board. */
+.analysis-heading-group{min-width:0;display:flex;flex-direction:column;gap:5px}
+.analysis-heading-line{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.analysis-heading-line h3{margin:0}
+.analysis-nav-actions{display:flex;align-items:center;justify-content:flex-end}
+.analysis-nav-actions .analysis-ply-nav{display:none}
+.new-analysis-head{align-items:center}
+.analysis-ply-nav{flex-shrink:0}
+@media(max-width:760px){
+  .analysis-heading-line{gap:8px}
+  .analysis-heading-line .analysis-ply-nav{gap:3px}
+  .analysis-heading-line .analysis-ply-nav button{width:28px;height:27px}
+}
