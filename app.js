@@ -367,7 +367,7 @@
       };
       addPremoveNumbers(fromNumbers,'from');
       addPremoveNumbers(toNumbers,'to');
-      if (displayLastMove && (displayLastMove.from === sq || displayLastMove.to === sq)) btn.classList.add('last');
+      if(displayLastMove?.from===sq){btn.classList.add('last','last-from');btn.dataset.moveMark='FROM';btn.title='Last move: '+displayLastMove.from+' → '+displayLastMove.to+' (origin)';}if(displayLastMove?.to===sq){btn.classList.add('last','last-to');btn.dataset.moveMark='TO';btn.title='Last move: '+displayLastMove.from+' → '+displayLastMove.to+' (destination)';}
       if(sq===checkedKingSquare)btn.classList.add(matePosition?'checkmate-square':'check-square');
       if (legal.some(m => m.to === sq)) btn.classList.add(piece ? 'capture' : 'legal');
       const ghosts=premoveGhosts.get(sq)||[];
@@ -1056,7 +1056,7 @@
       const sq=files[file]+rank,p=analysisGame.get(sq),btn=document.createElement('button');
       btn.type='button';btn.className='analysis-square '+(((file+rank)%2===0)?'light':'dark');btn.dataset.square=sq;
       if(analysisSelected===sq)btn.classList.add('selected');
-      if(analysisLastMove&&(analysisLastMove.from===sq||analysisLastMove.to===sq))btn.classList.add('last');
+      if(analysisLastMove?.from===sq){btn.classList.add('last','last-from');btn.dataset.moveMark='FROM';btn.title='Last move: '+analysisLastMove.from+' → '+analysisLastMove.to+' (origin)';}if(analysisLastMove?.to===sq){btn.classList.add('last','last-to');btn.dataset.moveMark='TO';btn.title='Last move: '+analysisLastMove.from+' → '+analysisLastMove.to+' (destination)';}
       if(analysisSelected&&analysisGame.moves({square:analysisSelected,verbose:true}).some(m=>m.to===sq))btn.classList.add(p?'capture':'legal');
       if(p){const piece=document.createElement('span');piece.className='analysis-piece '+(p.color==='w'?'piece-white':'piece-black');piece.textContent=solidAnalysisGlyph(p.type);piece.setAttribute('aria-label',(p.color==='w'?'White ':'Black ')+({k:'king',q:'queen',r:'rook',b:'bishop',n:'knight',p:'pawn'}[p.type]||'piece'));btn.appendChild(piece);}
       if(rank===1){const coord=document.createElement('i');coord.className='analysis-coord';coord.textContent=files[file];btn.appendChild(coord);}
