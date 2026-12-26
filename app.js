@@ -425,7 +425,7 @@
           render(); return;
         }
         if (line === 'uciok') engine.postMessage('isready');
-        if (line === 'readyok') { window.clearTimeout(loadTimeout); engineReady = true; engineFailed = false; $('ai-status').textContent = 'Stockfish ready'; say(humanSide==='b' && gameMode==='ai' && game.history().length===0 ? 'Stockfish (White) moves first.' : 'Stockfish 19 Lite engine ready.'); render(); if(gameMode==='ai' && game.turn()===stockfishSide()) window.setTimeout(aiMove,120); }
+        if (line === 'readyok') { window.clearTimeout(loadTimeout); engineReady = true; engineFailed = false; $('ai-status').textContent = 'Stockfish ready'; say(humanSide==='b' && gameMode==='ai' && game.history().length===0 ? 'Stockfish (White) moves first.' : 'Stockfish 19 Lite engine ready.'); render(); if(gameMode==='ai' && game.turn()===stockfishSide()) scheduleAIMove(120); }
         if (line.startsWith('bestmove ')) {
           const uci = line.split(/\s+/)[1];
           if (uci && uci !== '(none)' && thinking && gameMode==='ai' && game.turn()===stockfishSide()) {
@@ -440,9 +440,18 @@
       engine.postMessage('uci');
     } catch (err) { engineFailed = true; say('Could not start Stockfish in this browser.'); }
   }
+  let aiStartTimer=null;
+  function scheduleAIMove(delay=120){
+    if(aiStartTimer)window.clearTimeout(aiStartTimer);
+    aiStartTimer=window.setTimeout(()=>{
+      aiStartTimer=null;
+      if(gameMode!=='ai'||game.game_over()||game.turn()!==stockfishSide()||thinking)return;
+      if(!engineReady){if(!engineFailed)scheduleAIMove(500);else say('Stockfish could not load. Refresh and try again.');return;}
+      aiMove();
+    },delay);
+  }
   function aiMove() {
-    // Stockfish is Black in Player vs Bot. Never let an unsolicited/stale
-    // engine callback make the opening move for Black.
+    // Stockfish always plays the side opposite the human, including the opening move.
     if (gameMode!=='ai' || game.game_over() || game.turn()!==stockfishSide() || thinking) return;
     if (!engine || !engineReady) { say('Stockfish is still loading. Please wait a moment.'); return; }
     if(!clockStarted) startClock();
@@ -748,7 +757,7 @@
     reviewResults=[]; $('review-output').innerHTML='<span class="empty">Play a game, then choose Review game.</span>';
     say(gameMode==='pvp' ? 'Local Player vs Player game started. White moves first.' : (humanSide==='b' ? (engineReady?'You are Black. Stockfish (White) moves first.':'You are Black. Loading Stockfish to move first…') : (engineReady ? 'You are White. Make the first move.' : 'You are White. Loading Stockfish…')));
     render(); renderLocalHistory();
-    if(gameMode==='ai' && humanSide==='b' && engineReady) window.setTimeout(aiMove,120);
+    if(gameMode==='ai' && humanSide==='b') scheduleAIMove(120);
   }
   // Pointer-based drag: avoids unreliable native HTML5 drag behaviour and supports trackpads/touch.
   boardEl.addEventListener('pointerdown', e => {
