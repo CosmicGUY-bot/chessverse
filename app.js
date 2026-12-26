@@ -543,7 +543,7 @@
           render(); return;
         }
         if (line === 'uciok') engine.postMessage('isready');
-        if (line === 'readyok') { window.clearTimeout(loadTimeout); engineReady = true; engineFailed = false; $('ai-status').textContent = 'Stockfish ready'; say(humanSide==='b' && gameMode==='ai' && game.history().length===0 ? 'Stockfish (White) moves first.' : 'Stockfish 19 Lite engine ready.'); render(); if(gameMode==='ai' && game.turn()===stockfishSide()) scheduleAIMove(120); }
+        if (line === 'readyok') { window.clearTimeout(loadTimeout); engineReady = true; engineFailed = false; $('ai-status').textContent = 'Stockfish ready'; say(humanSide==='b' && gameMode==='ai' && game.history().length===0 ? 'Stockfish (White) moves first.' : 'Stockfish 19 Lite engine ready.'); render(); if(gameMode==='ai' && game.turn()===stockfishSide()) scheduleAIMove(250); }
         if (line.startsWith('bestmove ')) {
           const uci = line.split(/\s+/)[1];
           if (uci && uci !== '(none)' && thinking && gameMode==='ai' && game.turn()===stockfishSide()) {
@@ -574,7 +574,8 @@
     if (!engine || !engineReady) { say('Stockfish is still loading. Please wait a moment.'); return; }
     if(!clockStarted) startClock();
     thinking = true; render();
-    engine.postMessage('stop');
+    // Start a fresh UCI search directly; sending stop before position/go can
+    // produce a stale bestmove and prematurely clear the thinking state.
     engine.postMessage('position fen ' + game.fen());
     const depth = [5,8,11,14,17,20][level()-1];
     engine.postMessage('go depth ' + depth);
@@ -880,7 +881,8 @@
     // If the player is Black, Stockfish owns White and must make move one.
     if(gameMode==='ai' && humanSide==='b'){
       say(engineReady?'You are Black. Stockfish (White) is making the first move.':'You are Black. Waiting for Stockfish (White) to make the first move…');
-      scheduleAIMove(120);
+      // Retry until the engine is ready, then launch White's opening search.
+      scheduleAIMove(250);
     }
   }
   // Pointer-based drag: avoids unreliable native HTML5 drag behaviour and supports trackpads/touch.
