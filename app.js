@@ -406,19 +406,24 @@
       boardEl.appendChild(btn);
     }));
     $('turn-status').textContent = reviewPosition ? 'Reviewing move '+(reviewIndex+1) : (game.game_over() ? 'Game finished' : (gameMode==='pvp' ? (game.turn()==='w'?'White to move':'Black to move') : gameMode==='online' ? (game.turn()===(onlineSide==='white'?'w':'b')?'Your turn — '+(onlineSide==='white'?'White':'Black'):'Opponent to move') : (game.turn() === humanSide ? 'Your turn — '+(humanSide==='w'?'White':'Black') : 'Stockfish to move')));
-    const bars=document.querySelectorAll('.playerbar b');
-    const smalls=document.querySelectorAll('.playerbar small');
-    // Determine the actual color at the visually top and bottom of the board
-    // from the rendered square order, rather than assuming the flip flag maps
-    // to the playerbar order.
-    const visibleSquares=Array.from(boardEl.querySelectorAll('.square'));
-    const topLabel=visibleSquares.slice(0,8).map(el=>el.getAttribute('aria-label')||'').find(v=>/\b(?:white|black)\b/.test(v))||'';
-    const topColor=/\bwhite\b/.test(topLabel)?'White':'Black';
+    // Bind the labels to the two player bars inside the board panel only.
+    // Do not use a document-wide .playerbar query: analysis/review bars can
+    // otherwise shift the indexes and put "You · White" over Black pieces.
+    const topName=$('opponent-name');
+    const topStatus=$('ai-status');
+    const bottomBar=document.querySelector('.board-panel > .bottom-player');
+    const bottomName=bottomBar?.querySelector('b');
+    const bottomStatus=$('turn-status');
+    // The board renderer rotates the initial position exactly 180 degrees
+    // when flipped: White is visually on top when flipped, Black otherwise.
+    const topColor=flipped?'White':'Black';
     const bottomColor=topColor==='White'?'Black':'White';
-    if(bars[0])bars[0].textContent=gameMode==='pvp'?topColor+' · '+(topColor==='White'?'Player 1':'Player 2'):gameMode==='online'?(topColor==='White'?(onlineSide==='white'?'You · White':'Opponent · White'):(onlineSide==='black'?'You · Black':'Opponent · Black')):(topColor+' · '+(topColor===(humanSide==='w'?'White':'Black')?'You':'ChessVerse AI'));
-    if(smalls[0])smalls[0].textContent=gameMode==='pvp'?'Local player':gameMode==='online'?'Online match':(topColor===(humanSide==='w'?'White':'Black')?'Player':'Computer opponent');
-    if(bars[1])bars[1].textContent=gameMode==='pvp'?bottomColor+' · '+(bottomColor==='White'?'Player 1':'Player 2'):gameMode==='online'?(bottomColor==='White'?(onlineSide==='white'?'You · White':'Opponent · White'):(onlineSide==='black'?'You · Black':'Opponent · Black')):(bottomColor+' · '+(bottomColor===(humanSide==='w'?'White':'Black')?'You':'ChessVerse AI'));
-    if(smalls[1])smalls[1].textContent=gameMode==='pvp'?'Local player':gameMode==='online'?'Online match':(bottomColor===(humanSide==='w'?'White':'Black')?'Player':'Computer opponent');
+    const humanColor=humanSide==='w'?'White':'Black';
+    const labelFor=color=>gameMode==='pvp'?(color==='White'?'Player 1':'Player 2'):gameMode==='online'?(color===(onlineSide==='white'?'White':'Black')?'You':'Opponent'):(color===humanColor?'You':'ChessVerse AI');
+    if(topName)topName.textContent=topColor+' · '+labelFor(topColor);
+    if(bottomName)bottomName.textContent=bottomColor+' · '+labelFor(bottomColor);
+    if(topStatus)topStatus.textContent=gameMode==='pvp'?'Local player':gameMode==='online'?'Online match':(topColor===humanColor?'Player':'Computer opponent');
+    if(bottomStatus)bottomStatus.textContent=reviewPosition?'Reviewing move '+(reviewIndex+1):(game.game_over()?'Game finished':(gameMode==='pvp'?(game.turn()==='w'?'White to move':'Black to move'):gameMode==='online'?(game.turn()===(onlineSide==='white'?'w':'b')?'Your turn — '+(onlineSide==='white'?'White':'Black'):'Opponent to move'):(game.turn()===humanSide?'Your turn — '+humanColor:'Stockfish to move')));
     $('game-state').textContent = reviewPosition ? 'REVIEW' : (game.game_over() ? 'FINISHED' : (thinking ? 'THINKING' : 'IN PLAY'));
     $('ai-status').textContent = gameMode==='pvp' ? 'Two local players' : (engineFailed ? 'Engine unavailable' : (thinking ? 'Stockfish is thinking…' : 'Stockfish 19 Lite opponent'));
     if($('ai-level-label'))$('ai-level-label').textContent=gameMode==='pvp'?'P1':gameMode==='online'?'ONLINE':'Level '+level();
