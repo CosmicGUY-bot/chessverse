@@ -1045,8 +1045,8 @@
     const svg=$('analysis-arrow');if(!svg)return;
     const point=sq=>({x:((sq.charCodeAt(0)-97)+.5)*12.5,y:(8-Number(sq[1])+.5)*12.5});
     const a=point(from),b=point(to),dx=b.x-a.x,dy=b.y-a.y,len=Math.hypot(dx,dy)||1;
-    const sx=a.x+dx/len*4,sy=a.y+dy/len*4,ex=b.x-dx/len*8,ey=b.y-dy/len*8;
-    svg.innerHTML='<defs><marker id="analysis-arrow-head" markerWidth="7" markerHeight="7" refX="5" refY="3" orient="auto"><path d="M0,0 L6,3 L0,6 Z" fill="#ffcc38"/></marker></defs><line x1="'+sx+'" y1="'+sy+'" x2="'+ex+'" y2="'+ey+'" stroke="#ffcc38" stroke-width="2.4" stroke-linecap="round" marker-end="url(#analysis-arrow-head)" opacity=".96"/><circle cx="'+a.x+'" cy="'+a.y+'" r="2.1" fill="#ffcc38" opacity=".9"/>';
+    const sx=a.x+dx/len*2.8,sy=a.y+dy/len*2.8,ex=b.x-dx/len*5.2,ey=b.y-dy/len*5.2;
+    svg.innerHTML='<defs><marker id="analysis-arrow-head" markerWidth="4" markerHeight="4" refX="3.1" refY="2" orient="auto"><path d="M0,0 L3.5,2 L0,4 Z" fill="#f2c94c"/></marker></defs><line x1="'+sx+'" y1="'+sy+'" x2="'+ex+'" y2="'+ey+'" stroke="#f2c94c" stroke-width="1.05" stroke-linecap="round" marker-end="url(#analysis-arrow-head)" opacity=".78"/>;
   }
   const analysisBoard=$('analysis-board');
   function renderAnalysisBoard(){
@@ -1183,7 +1183,7 @@
   }
   function resetAnalysisBoard(){
     if(analysisSearchHandler&&engine)engine.removeEventListener('message',analysisSearchHandler);
-    analysisRequestId++;analysisSearchHandler=null;analysisGame=new Chess();clearAnalysisArrow();analysisSelected=null;analysisLastMove=null;renderAnalysisBoard();renderAnalysisMoves();
+    analysisRequestId++;analysisSearchHandler=null;analysisGame=new Chess('rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1');clearAnalysisArrow();analysisSelected=null;analysisLastMove=null;renderAnalysisBoard();renderAnalysisMoves();
     $('analysis-explain').textContent='New analysis started. White moves first—select a piece, then its destination square.';
   }
   $('new-analysis')?.addEventListener('click',resetAnalysisBoard);
