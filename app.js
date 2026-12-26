@@ -23,9 +23,8 @@
   // gives the player one White game and one Black game (no repeated-side streaks).
   const AI_SIDE_KEY='chessverse-last-ai-human-side-v1';
   function chooseHumanSide(){
-    let previous=null;
-    try{previous=localStorage.getItem(AI_SIDE_KEY);}catch(e){}
-    const chosen=previous==='w'?'b':previous==='b'?'w':(crypto.getRandomValues(new Uint8Array(1))[0]&1?'b':'w');
+    // Each new bot game independently assigns the player White or Black (50/50).
+    const chosen=(crypto.getRandomValues(new Uint8Array(1))[0]&1)?'b':'w';
     try{localStorage.setItem(AI_SIDE_KEY,chosen);}catch(e){}
     return chosen;
   }
@@ -400,10 +399,11 @@
     $('turn-status').textContent = reviewPosition ? 'Reviewing move '+(reviewIndex+1) : (game.game_over() ? 'Game finished' : (gameMode==='pvp' ? (game.turn()==='w'?'White to move':'Black to move') : gameMode==='online' ? (game.turn()===(onlineSide==='white'?'w':'b')?'Your turn — '+(onlineSide==='white'?'White':'Black'):'Opponent to move') : (game.turn() === humanSide ? 'Your turn — '+(humanSide==='w'?'White':'Black') : 'Stockfish to move')));
     const bars=document.querySelectorAll('.playerbar b');
     const smalls=document.querySelectorAll('.playerbar small');
-    if(bars[0])bars[0].textContent=gameMode==='pvp'?'White':gameMode==='online'?(onlineSide==='white'?'You · White':'Opponent · White'):'ChessVerse AI';
-    if(smalls[0])smalls[0].textContent=gameMode==='pvp'?'Player 1':gameMode==='online'?'Online match':'Computer opponent';
-    if(bars[1])bars[1].textContent=gameMode==='pvp'?'Black':gameMode==='online'?(onlineSide==='black'?'You · Black':'Opponent · Black'):'You';
-    if(smalls[1])smalls[1].textContent=gameMode==='pvp'?'Player 2':gameMode==='online'?'Online opponent':'Player';
+    const topColor=flipped?'White':'Black',bottomColor=flipped?'Black':'White';
+    if(bars[0])bars[0].textContent=gameMode==='pvp'?topColor+' · Player 2':gameMode==='online'?(topColor==='White'?(onlineSide==='white'?'You · White':'Opponent · White'):(onlineSide==='black'?'You · Black':'Opponent · Black')):(topColor+' · '+(topColor===(humanSide==='w'?'White':'Black')?'You':'ChessVerse AI'));
+    if(smalls[0])smalls[0].textContent=gameMode==='pvp'?'Local player':gameMode==='online'?'Online match':(topColor===(humanSide==='w'?'White':'Black')?'Player':'Computer opponent');
+    if(bars[1])bars[1].textContent=gameMode==='pvp'?bottomColor+' · Player 1':gameMode==='online'?(bottomColor==='White'?(onlineSide==='white'?'You · White':'Opponent · White'):(onlineSide==='black'?'You · Black':'Opponent · Black')):(bottomColor+' · '+(bottomColor===(humanSide==='w'?'White':'Black')?'You':'ChessVerse AI'));
+    if(smalls[1])smalls[1].textContent=gameMode==='pvp'?'Local player':gameMode==='online'?'Online match':(bottomColor===(humanSide==='w'?'White':'Black')?'Player':'Computer opponent');
     $('game-state').textContent = reviewPosition ? 'REVIEW' : (game.game_over() ? 'FINISHED' : (thinking ? 'THINKING' : 'IN PLAY'));
     $('ai-status').textContent = gameMode==='pvp' ? 'Two local players' : (engineFailed ? 'Engine unavailable' : (thinking ? 'Stockfish is thinking…' : 'Stockfish 19 Lite opponent'));
     if($('ai-level-label'))$('ai-level-label').textContent=gameMode==='pvp'?'P1':gameMode==='online'?'ONLINE':'Level '+level();
@@ -866,7 +866,11 @@
 
   function newGame() {
     if (document.querySelector('.workspace')?.style.display==='none') returnToGame();
-    if (engine && thinking) engine.postMessage('stop');
+    // A stopped Stockfish search can still emit bestmove asynchronously.
+    // Recreate the worker before a new game so an old search cannot move for
+    // the wrong side or consume the new game's opening search.
+    const restartEngine=!!(engine&&thinking);
+    if(restartEngine){engine.terminate();engine=null;engineReady=false;thinking=false;}
     if(gameMode!=='online'&&game.history().length)saveLocalMatch(game.game_over()?'Completed':'Unfinished · new game started');
     gameMode=$('game-mode')?.value||'ai';
     if(gameMode==='online'){thinking=false;clearSelection();render();syncOnlinePanel();onlineSay(onlineUser?'Choose Find an opponent to start.':'Sign in with Google first.');return;}
@@ -878,6 +882,7 @@
     reviewResults=[]; $('review-output').innerHTML='<span class="empty">Play a game, then choose Review game.</span>';
     say(gameMode==='pvp' ? 'Local Player vs Player game started. White moves first.' : (humanSide==='b' ? (engineReady?'You are Black. Stockfish (White) moves first.':'You are Black. Loading Stockfish to move first…') : (engineReady ? 'You are White. Make the first move.' : 'You are White. Loading Stockfish…')));
     render(); renderLocalHistory();
+    if(restartEngine)initEngine();
     // If the player is Black, Stockfish owns White and must make move one.
     if(gameMode==='ai' && humanSide==='b'){
       say(engineReady?'You are Black. Stockfish (White) is making the first move.':'You are Black. Waiting for Stockfish (White) to make the first move…');
