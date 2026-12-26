@@ -919,7 +919,7 @@
     gameMode=$('game-mode')?.value||'ai';
     if(gameMode==='online'){thinking=false;clearSelection();render();syncOnlinePanel();onlineSay(onlineUser?'Choose Find an opponent to start.':'Sign in with Google first.');return;}
     thinking=false; premoveMode=false; queuedPremoves=[];
-    game.reset(); // Standard chess start position always has White to move.
+    gameBrowsePly=null;game.reset(); // Standard chess start position always has White to move.
     if(game.turn()!=='w')game.reset();
     gameStartedAt=Date.now(); savedGamePgn=''; gameBrowsePly=null; humanSide=gameMode==='ai'?chooseHumanSide():'w'; flipped=gameMode==='ai' && humanSide==='b'; reviewPosition=null; reviewIndex=-1; clearSelection(); lastMove=null; thinking=false; pendingPromotion=null; queuedPremoves=[]; resetClock();
     $('promotion-modal').hidden=true;
@@ -1000,7 +1000,7 @@
   $('game-move-next')?.addEventListener('click',()=>{const total=game.history().length,current=gameBrowsePly===null?total:gameBrowsePly;if(current<total){gameBrowsePly=current+1>=total?null:current+1;selected=null;clearSelection();render();}});
   $('undo').addEventListener('click',()=>{
     if (thinking) { engine.postMessage('stop'); thinking=false; }
-    game.undo(); if (gameMode==='ai' && game.turn()!==humanSide && game.history().length) game.undo();
+    gameBrowsePly=null;game.undo(); if (gameMode==='ai' && game.turn()!==humanSide && game.history().length) game.undo();
     queuedPremoves=[]; resetClock(); clearSelection(); lastMove=null; render(); say('Your last turn was undone.');
   });
   $('hint').addEventListener('click',()=>{
