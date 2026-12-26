@@ -398,7 +398,7 @@
         if (line === 'readyok') { window.clearTimeout(loadTimeout); engineReady = true; engineFailed = false; $('ai-status').textContent = 'Stockfish ready'; say('Stockfish 19 Lite engine ready. Make your move.'); render(); }
         if (line.startsWith('bestmove ')) {
           const uci = line.split(/\s+/)[1];
-          if (uci && uci !== '(none)' && thinking) {
+          if (uci && uci !== '(none)' && thinking && gameMode==='ai' && game.turn()==='b') {
             const move = game.move({from:uci.slice(0,2),to:uci.slice(2,4),promotion:uci[4] || 'q'});
             if (move) { lastMove = move; playMoveSound(move); addIncrement('b'); }
           }
@@ -411,7 +411,9 @@
     } catch (err) { engineFailed = true; say('Could not start Stockfish in this browser.'); }
   }
   function aiMove() {
-    if (gameMode!=='ai' || game.game_over()) return;
+    // Stockfish is Black in Player vs Bot. Never let an unsolicited/stale
+    // engine callback make the opening move for Black.
+    if (gameMode!=='ai' || game.game_over() || game.turn()!=='b' || thinking) return;
     if (!engine || !engineReady) { say('Stockfish is still loading. Please wait a moment.'); return; }
     thinking = true; render();
     engine.postMessage('stop');
