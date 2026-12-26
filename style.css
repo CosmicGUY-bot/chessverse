@@ -597,3 +597,12 @@ select{background:#171917;border-color:#41443e;color:#f0f1ed}
 .analysis-ply-nav span{min-width:42px;text-align:center;font:600 10px 'DM Sans';color:#aeb5a8;font-variant-numeric:tabular-nums}
 .analysis-ply-nav button:disabled{opacity:.3}
 @media(max-width:760px){.analysis-nav-actions{width:100%;justify-content:space-between}.analysis-ply-nav{order:0}.analysis-nav-actions #new-analysis{order:1}}
+
+
+/* Main game history browsing arrows beside the opponent name. */
+.game-move-nav{display:flex;align-items:center;gap:4px;margin-left:4px;padding:2px 4px;background:#111a15;border:1px solid #3d4b3d;border-radius:8px;flex-shrink:0}
+.game-move-nav button{width:27px;height:27px;padding:0;border:0;border-radius:5px;background:#303a31;color:#eaf1e6;font:700 21px/1 'DM Sans'}
+.game-move-nav span{min-width:36px;text-align:center;font:600 9px 'DM Sans';font-variant-numeric:tabular-nums;color:#b8c3b5}
+.game-move-nav button:disabled{opacity:.3}
+.playerbar{flex-wrap:nowrap}
+@media(max-width:420px){.game-move-nav{gap:2px;margin-left:0;padding:1px 2px}.game-move-nav button{width:23px;height:24px;font-size:18px}.game-move-nav span{min-width:31px;font-size:8px}}
