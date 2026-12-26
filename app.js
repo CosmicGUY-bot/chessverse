@@ -928,13 +928,12 @@
   boardEl.addEventListener('pointerdown', e => {
     if (reviewPosition || (gameMode==='ai' && (!premoveMode) && (thinking || game.turn() !== humanSide)) || (gameMode==='online' && (!onlineGameId || onlineGameStatus!=='active' || onlineBusy || game.turn()!==(onlineSide==='white'?'w':'b'))) || game.game_over() || clockExpired) return;
     const squareEl=e.target.closest('.square');
-    const pieceEl=e.target.closest('.piece');
-    if(!squareEl || !pieceEl) return;
+    if(!squareEl) return;
     const from=squareEl.dataset.square;
     if(game.history().length===0&&game.get(from)?.color==='b'){say('White must make the first move. Black cannot move or premove yet.');return;}
     const piece=(premoveMode&&gameMode==='pvp'&&game.get(from)?.color!==game.turn())?buildPremovePosition().get(from):game.get(from);
     if(!piece || (gameMode==='pvp'?(piece.color!==game.turn()&&!(premoveMode&&piece.color!==game.turn())):piece.color!==humanSide)) return;
-    const rect=pieceEl.getBoundingClientRect();
+    const rect=squareEl.getBoundingClientRect();
     pointerDrag={pointerId:e.pointerId,from,startX:e.clientX,startY:e.clientY,dragging:false,offsetX:rect.width/2,offsetY:rect.height/2};
   });
   document.addEventListener('pointermove', e => {
@@ -942,7 +941,7 @@
     const dx=e.clientX-pointerDrag.startX,dy=e.clientY-pointerDrag.startY;
     if(!pointerDrag.dragging && Math.hypot(dx,dy)>7){
       pointerDrag.dragging=true;
-      const source=boardEl.querySelector('[data-square="'+pointerDrag.from+'"] .piece-model');
+      const source=boardEl.querySelector('[data-square="'+pointerDrag.from+'"] .piece');
       if(source){
         dragGhost=source.cloneNode(true);
         Object.assign(dragGhost.style,{position:'fixed',left:'0',top:'0',width:source.getBoundingClientRect().width+'px',height:source.getBoundingClientRect().height+'px',pointerEvents:'none',zIndex:'99999',transform:'translate3d('+(e.clientX-pointerDrag.offsetX)+'px,'+(e.clientY-pointerDrag.offsetY)+'px,0)',filter:'drop-shadow(0 5px 7px #0008)'});
@@ -1013,6 +1012,88 @@
     engine.postMessage('position fen '+game.fen()); engine.postMessage('go depth 20');
   });
   $('copy-pgn').addEventListener('click',async()=>{try{await navigator.clipboard.writeText(game.pgn());say('PGN copied.');}catch(e){say('Clipboard unavailable in this browser.');}});
+
+  // Independent analysis board: freely explore moves without changing the live game.
+  let analysisGame=new Chess(), analysisSelected=null, analysisLastMove=null, analysisSuppressClick=false, analysisSearchHandler=null;
+  const analysisBoard=$('analysis-board');
+  function renderAnalysisBoard(){
+    if(!analysisBoard)return;analysisBoard.innerHTML='';
+    for(let rank=8;rank>=1;rank--)for(let file=0;file<8;file++){
+      const sq=files[file]+rank,p=analysisGame.get(sq),btn=document.createElement('button');
+      btn.type='button';btn.className='analysis-square '+(((file+rank)%2===0)?'light':'dark');btn.dataset.square=sq;
+      if(analysisSelected===sq)btn.classList.add('selected');
+      if(analysisLastMove&&(analysisLastMove.from===sq||analysisLastMove.to===sq))btn.classList.add('last');
+      if(analysisSelected&&analysisGame.moves({square:analysisSelected,verbose:true}).some(m=>m.to===sq))btn.classList.add(p?'capture':'legal');
+      if(p){const piece=document.createElement('span');piece.className='analysis-piece '+(p.color==='w'?'piece-white':'piece-black');piece.textContent=pieceGlyph(p.color,p.type);btn.appendChild(piece);}
+      if(rank===1){const coord=document.createElement('i');coord.className='analysis-coord';coord.textContent=files[file];btn.appendChild(coord);}
+      if(file===0){const coord=document.createElement('i');coord.className='analysis-rank';coord.textContent=rank;btn.appendChild(coord);}
+      btn.addEventListener('click',()=>{if(analysisSuppressClick){analysisSuppressClick=false;return;}analysisSquareClick(sq);});
+      analysisBoard.appendChild(btn);
+    }
+  }
+  function renderAnalysisMoves(){
+    const host=$('analysis-moves');if(!host)return;const hist=analysisGame.history({verbose:true});
+    if(!hist.length){host.innerHTML='<span class="empty">No moves yet. White moves first.</span>';return;}
+    host.innerHTML=Array.from({length:Math.ceil(hist.length/2)},(_,i)=>{
+      const w=hist[i*2],b=hist[i*2+1],entry=m=>m?'<span class="analysis-move">'+escapeHtml(m.san)+' <small>'+m.from+' → '+m.to+'</small></span>':'';
+      return '<div class="analysis-move-row"><b>'+(i+1)+'.</b>'+entry(w)+entry(b)+'</div>';
+    }).join('');host.scrollTop=host.scrollHeight;
+  }
+  function analysisExplainMove(move){
+    const names={p:'Pawn',n:'Knight',b:'Bishop',r:'Rook',q:'Queen',k:'King'};
+    const parts=[(names[move.piece]||'Piece')+' moves from '+move.from+' to '+move.to+'.'];
+    if(move.captured)parts.push('It captures the opponent’s '+(names[move.captured]||'piece')+' on '+move.to+'.');
+    if(move.flags?.includes('k')||move.flags?.includes('q'))parts.push('Castling helps move the king toward safety and activates a rook.');
+    if(move.promotion)parts.push('The pawn promotes to a '+move.promotion+'.');
+    if(move.san.includes('#'))parts.push('This is checkmate: the opposing king has no legal reply.');
+    else if(move.san.includes('+'))parts.push('This gives check, so the opponent must respond to the king threat.');
+    if(['n','b'].includes(move.piece)&&['b1','g1','b8','g8','c1','f1','c8','f8'].includes(move.from))parts.push('This develops a minor piece from its starting square.');
+    if(['d4','e4','d5','e5'].includes(move.to))parts.push('It occupies a central square and helps control the centre.');
+    if(analysisGame.is_checkmate())parts.push('The game is over.');
+    else if(analysisGame.is_check())parts.push('The side to move is in check.');
+    return parts.join(' ');
+  }
+  function analyzeAnalysisPosition(move){
+    const out=$('analysis-explain');if(!out)return;const basic=analysisExplainMove(move);
+    out.textContent=basic+' Checking Stockfish for its preferred continuation…';
+    if(!engine||!engineReady||thinking){out.textContent=basic+' Engine line is unavailable while the game engine is busy or loading.';return;}
+    if(analysisSearchHandler)engine.removeEventListener('message',analysisSearchHandler);
+    let scoreText='';
+    analysisSearchHandler=e=>{
+      const line=String(e.data||'');
+      if(line.startsWith('info ')&&line.includes(' score ')){
+        const sm=line.match(/\bscore\s+(cp|mate)\s+(-?\d+)/);
+        if(sm){let v=Number(sm[2]);if(analysisGame.turn()==='b')v=-v;scoreText=sm[1]==='mate'?(v>0?'+M'+Math.abs(v):'-M'+Math.abs(v)):(v/100>=0?'+':'')+(v/100).toFixed(2);}
+      }
+      if(line.startsWith('bestmove ')){
+        engine.removeEventListener('message',analysisSearchHandler);analysisSearchHandler=null;
+        const uci=line.split(/\s+/)[1];
+        if(uci&&uci!=='(none)')out.textContent=basic+' Stockfish recommends '+uci.slice(0,2)+' → '+uci.slice(2,4)+(scoreText?' (evaluation '+scoreText+').':'.')+' This is its best continuation at the selected depth, not the only playable move.';
+      }
+    };
+    engine.addEventListener('message',analysisSearchHandler);engine.postMessage('position fen '+analysisGame.fen());engine.postMessage('go depth 12');
+  }
+  function analysisSquareClick(sq){
+    const p=analysisGame.get(sq);
+    if(analysisSelected){
+      if(sq===analysisSelected){analysisSelected=null;renderAnalysisBoard();return;}
+      const chosen=analysisGame.moves({square:analysisSelected,verbose:true}).find(m=>m.to===sq);
+      if(chosen){const move=analysisGame.move({from:analysisSelected,to:sq,promotion:'q'});analysisLastMove={from:move.from,to:move.to};analysisSelected=null;renderAnalysisBoard();renderAnalysisMoves();analyzeAnalysisPosition(move);return;}
+    }
+    analysisSelected=p&&p.color===analysisGame.turn()?sq:null;renderAnalysisBoard();
+  }
+  function resetAnalysisBoard(){
+    if(analysisSearchHandler&&engine)engine.removeEventListener('message',analysisSearchHandler);
+    analysisSearchHandler=null;analysisGame=new Chess();analysisSelected=null;analysisLastMove=null;renderAnalysisBoard();renderAnalysisMoves();
+    $('analysis-explain').textContent='New analysis started. White moves first—select a piece, then its destination square.';
+  }
+  $('new-analysis')?.addEventListener('click',resetAnalysisBoard);
+  $('analysis-reset')?.addEventListener('click',resetAnalysisBoard);
+  $('analysis-undo')?.addEventListener('click',()=>{const m=analysisGame.undo();if(m){analysisLastMove=null;analysisSelected=null;renderAnalysisBoard();renderAnalysisMoves();$('analysis-explain').textContent='Last move undone. Continue exploring the position.';}});
+  if(analysisBoard){analysisBoard.addEventListener('pointerdown',e=>{const el=e.target.closest('.analysis-square');if(!el)return;const p=analysisGame.get(el.dataset.square);if(p&&p.color===analysisGame.turn())analysisDragStart={from:el.dataset.square,x:e.clientX,y:e.clientY};});}
+  let analysisDragStart=null;
+  if(analysisBoard){analysisBoard.addEventListener('pointerup',e=>{if(!analysisDragStart)return;const d=analysisDragStart;analysisDragStart=null;if(Math.hypot(e.clientX-d.x,e.clientY-d.y)>7){const target=document.elementFromPoint(e.clientX,e.clientY)?.closest('.analysis-square');if(target&&target.dataset.square!==d.from){analysisSuppressClick=true;analysisSquareClick(d.from);analysisSquareClick(target.dataset.square);window.setTimeout(()=>analysisSuppressClick=false,300);}}});renderAnalysisBoard();renderAnalysisMoves();}
+
   $('review').addEventListener('click',runReview);
   $('level').addEventListener('change',()=>{ $('ai-level-label').textContent='Level '+level(); say('Stockfish search depth updated for the next move.'); });
   $('cancel-promotion').addEventListener('click',()=>{pendingPromotion=null;$('promotion-modal').hidden=true;clearSelection();render();});
