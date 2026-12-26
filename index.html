@@ -22,6 +22,7 @@
     <button class="side-link" data-nav="bot"><span>♟</span> Play vs Bot</button>
     <button class="side-link" data-nav="pvp"><span>♙</span> Play PvP</button>
     <div class="sidebar-label side-gap">MORE</div>
+    <button class="side-link" data-nav="history"><span>▤</span> Match History</button>
     <button class="side-link" data-nav="analysis"><span>⌁</span> Analysis</button>
     <button class="side-link" data-nav="settings"><span>⚙</span> Settings</button>
     <button class="side-link" data-nav="info"><span>ⓘ</span> Info</button>
@@ -71,9 +72,17 @@
           <div class="button-row"><button id="sound-toggle" aria-pressed="true">♪ Sound: On</button><span class="note">Move, capture, check &amp; end sounds</span></div>
           <div class="button-row"><button id="hint">✦ Hint</button><button id="copy-pgn">Copy PGN</button></div>
           <div class="moves-head"><h3>Move history</h3></div><div id="moves" class="moves"><p class="empty">Moves will appear here.</p></div>
-          <section class="local-history"><div class="moves-head"><h3>On-device match history</h3><span class="note">Saved on this device</span></div><div id="local-history-list" class="local-history-list"><span class="empty">Your games on this device will appear here.</span></div></section>
+
           <div class="note" id="notice" aria-live="polite">Choose a square to make your first move.</div>
         </aside>
+      </section>
+    </section>
+
+    <section class="app-view" id="history-view">
+      <div class="view-heading"><div><p class="eyebrow">YOUR CHESS RECORD</p><h1>Match History</h1><p>Your completed and unfinished games saved on this device.</p></div><span class="hero-pill">ON THIS DEVICE</span></div>
+      <section class="history-page-card">
+        <div class="history-page-heading"><div><h2>Local matches</h2><p>Bot and local PvP games · newest first</p></div><span class="history-storage-note">Saved in this browser</span></div>
+        <div id="local-history-list" class="local-history-list"><span class="empty">Your games on this device will appear here.</span></div>
       </section>
     </section>
 
