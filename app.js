@@ -1020,6 +1020,34 @@
 
   // Independent analysis board: freely explore moves without changing the live game.
   let analysisGame=new Chess(), analysisSelected=null, analysisLastMove=null, analysisSuppressClick=false, analysisSearchHandler=null;
+  let analysisEngine=null, analysisEngineReady=false, analysisEngineFailed=false, analysisEngineWaiters=[];
+  function ensureAnalysisEngine(){
+    if(analysisEngineReady)return Promise.resolve(true);
+    if(analysisEngineFailed)return Promise.resolve(false);
+    if(!analysisEngine){
+      try{
+        analysisEngine=new Worker('./stockfish-worker.js?v=sf1901-wasmurl1#'+encodeURIComponent('https://unpkg.com/stockfish@19.0.1/bin/stockfish-19-lite-single.wasm'));
+        analysisEngine.onmessage=e=>{
+          const line=String(e.data||'');
+          if(line==='uciok')analysisEngine.postMessage('isready');
+          if(line==='readyok'){analysisEngineReady=true;analysisEngineWaiters.splice(0).forEach(resolve=>resolve(true));}
+          if(line.startsWith('CHESSVERSE_ENGINE_LOAD_ERROR:')){analysisEngineFailed=true;analysisEngineWaiters.splice(0).forEach(resolve=>resolve(false));}
+        };
+        analysisEngine.onerror=()=>{analysisEngineFailed=true;analysisEngineWaiters.splice(0).forEach(resolve=>resolve(false));};
+        analysisEngine.postMessage('uci');
+      }catch(e){analysisEngineFailed=true;}
+    }
+    if(analysisEngineReady)return Promise.resolve(true);
+    return new Promise(resolve=>{analysisEngineWaiters.push(resolve);window.setTimeout(()=>{if(!analysisEngineReady){analysisEngineFailed=true;analysisEngineWaiters.splice(0).forEach(fn=>fn(false));}},25000);});
+  }
+  function clearAnalysisArrow(){const svg=$('analysis-arrow');if(svg)svg.innerHTML='';}
+  function showAnalysisArrow(from,to){
+    const svg=$('analysis-arrow');if(!svg)return;
+    const point=sq=>({x:((sq.charCodeAt(0)-97)+.5)*12.5,y:(8-Number(sq[1])+.5)*12.5});
+    const a=point(from),b=point(to),dx=b.x-a.x,dy=b.y-a.y,len=Math.hypot(dx,dy)||1;
+    const sx=a.x+dx/len*4,sy=a.y+dy/len*4,ex=b.x-dx/len*8,ey=b.y-dy/len*8;
+    svg.innerHTML='<defs><marker id="analysis-arrow-head" markerWidth="7" markerHeight="7" refX="5" refY="3" orient="auto"><path d="M0,0 L6,3 L0,6 Z" fill="#ffcc38"/></marker></defs><line x1="'+sx+'" y1="'+sy+'" x2="'+ex+'" y2="'+ey+'" stroke="#ffcc38" stroke-width="2.4" stroke-linecap="round" marker-end="url(#analysis-arrow-head)" opacity=".96"/><circle cx="'+a.x+'" cy="'+a.y+'" r="2.1" fill="#ffcc38" opacity=".9"/>';
+  }
   const analysisBoard=$('analysis-board');
   function renderAnalysisBoard(){
     if(!analysisBoard)return;analysisBoard.innerHTML='';
@@ -1089,57 +1117,60 @@
     return parts.join(' ');
   }
   let analysisRequestId=0;
-  function analyzeAnalysisPosition(move,beforeFen,mover){
+  async function analyzeAnalysisPosition(move,beforeFen,mover){
     const out=$('analysis-explain');if(!out)return;
-    const id=++analysisRequestId,afterFen=analysisGame.fen();
-    const moverName=mover==='w'?'White':'Black';
-    out.textContent='Stockfish is comparing the position before and after '+moverName+'’s move…';
-    if(!engine||!engineReady||thinking){
-      out.textContent=analysisExplainMove(move)+' Engine comparison is unavailable while the game engine is busy or loading.';
+    const id=++analysisRequestId,afterFen=analysisGame.fen(),sideToMove=analysisGame.turn();
+    clearAnalysisArrow();
+    out.textContent='Loading independent Stockfish analysis…';
+    const ready=await ensureAnalysisEngine();
+    if(id!==analysisRequestId)return;
+    if(!ready){out.textContent=analysisExplainMove(move)+' Stockfish could not start. Check your connection and reload Analysis.';return;}
+    if(analysisGame.game_over()){
+      out.textContent='YOUR MOVE — '+analysisExplainMove(move)+' The position is terminal; there is no legal best move.';
       return;
     }
-    if(analysisSearchHandler)engine.removeEventListener('message',analysisSearchHandler);
-    let phase='before',beforeScore=null,beforeBest=null,afterScore=null,afterBest=null,lastScore=null;
+    const beforeTurn=beforeFen.split(' ')[1];
+    let phase='before',beforeScore=null,afterScore=null,afterBest=null,lastScore=null;
+    const parseScore=(line,turn)=>{
+      const m=line.match(/\\bscore\\s+(cp|mate)\\s+(-?\\d+)/);if(!m)return null;
+      let value=Number(m[2]);if(turn==='b')value=-value;
+      return {kind:m[1],value};
+    };
+    const label=sc=>!sc?'unavailable':sc.kind==='mate'?(sc.value>0?'+M'+sc.value:'-M'+Math.abs(sc.value)):(sc.value>=0?'+':'')+(sc.value/100).toFixed(2);
     const finish=()=>{
       if(id!==analysisRequestId)return;
+      const best=analysisUciMove(afterFen,afterBest);
       const loss=beforeScore&&afterScore&&beforeScore.kind==='cp'&&afterScore.kind==='cp'
         ?(mover==='w'?beforeScore.value-afterScore.value:afterScore.value-beforeScore.value)/100:null;
-      const beforeLabel=analysisScoreLabel(beforeScore),afterLabel=analysisScoreLabel(afterScore);
-      let verdict='Position evaluation changed from '+beforeLabel+' to '+afterLabel+'.';
-      if(loss!==null){
-        if(loss<=0.15)verdict+=' Your move keeps the position about equal or improves it.';
-        else if(loss<0.5)verdict+=' Small evaluation drop: a minor inaccuracy.';
-        else if(loss<1.2)verdict+=' Noticeable loss: this move gives the opponent some advantage.';
-        else verdict+=' Large evaluation loss: this may be a mistake or blunder.';
-        verdict+=' Estimated evaluation loss: '+Math.max(0,loss).toFixed(2)+' pawns from '+moverName+'’s point of view.';
-      }
-      const best=analysisUciMove(afterFen,afterBest);
-      const bestText=best?'Best move for '+(analysisGame.turn()==='w'?'White':'Black')+': '+best.from+' → '+best.to+' ('+best.san+'). ':'Stockfish did not find a legal best move. ';
-      const bestWhy=best?analysisWhy(best,afterFen):'';
-      out.textContent='YOUR MOVE — '+analysisExplainMove(move)+' '+verdict+' BEST MOVE NOW — '+bestText+bestWhy;
-      if(analysisSearchHandler)engine.removeEventListener('message',analysisSearchHandler);
-      analysisSearchHandler=null;
+      let verdict='Evaluation before: '+label(beforeScore)+'; after: '+label(afterScore)+'. ';
+      if(loss!==null)verdict+=loss<=.15?'Your move maintained or improved the evaluation. ':loss<.5?'Small inaccuracy. ':loss<1.2?'This move gave away some advantage. ':'This move caused a major evaluation drop. ';
+      const bestText=best?'Best move for '+(sideToMove==='w'?'White':'Black')+': '+best.from+' → '+best.to+' ('+best.san+'). ':'No legal best move was returned. ';
+      if(best)showAnalysisArrow(best.from,best.to);
+      const why=best?analysisWhy(best,afterFen):'';
+      out.textContent='YOUR MOVE — '+analysisExplainMove(move)+' '+verdict+'BEST MOVE NOW — '+bestText+why;
+      analysisEngine.onmessage=engineMessage;
     };
-    analysisSearchHandler=e=>{
+    const engineMessage=e=>{
       if(id!==analysisRequestId)return;
       const line=String(e.data||'');
       if(line.startsWith('info ')&&line.includes(' score ')){
-        const turn=phase==='before'?mover:analysisGame.turn();
-        const sc=analysisScore(line,turn);if(sc)lastScore=sc;
+        const sc=parseScore(line,phase==='before'?beforeTurn:sideToMove);if(sc)lastScore=sc;
       }
       if(line.startsWith('bestmove ')){
         const uci=line.trim().split(/\\s+/)[1];
         if(phase==='before'){
-          beforeScore=lastScore;beforeBest=uci;phase='after';lastScore=null;
-          engine.postMessage('position fen '+afterFen);engine.postMessage('go depth 15');
+          beforeScore=lastScore;phase='after';lastScore=null;
+          analysisEngine.postMessage('position fen '+afterFen);
+          analysisEngine.postMessage('go depth 17');
         }else{
-          afterScore=lastScore;afterBest=uci;finish();
+          afterScore=lastScore;afterBest=uci&&uci!=='(none)'?uci:null;finish();
         }
       }
     };
-    engine.addEventListener('message',analysisSearchHandler);
-    engine.postMessage('stop');
-    engine.postMessage('position fen '+beforeFen);engine.postMessage('go depth 15');
+    analysisEngine.onmessage=engineMessage;
+    analysisEngine.postMessage('ucinewgame');
+    analysisEngine.postMessage('position fen '+beforeFen);
+    analysisEngine.postMessage('go depth 17');
   }
   function analysisSquareClick(sq){
     const p=analysisGame.get(sq);
@@ -1152,7 +1183,7 @@
   }
   function resetAnalysisBoard(){
     if(analysisSearchHandler&&engine)engine.removeEventListener('message',analysisSearchHandler);
-    analysisRequestId++;analysisSearchHandler=null;analysisGame=new Chess();analysisSelected=null;analysisLastMove=null;renderAnalysisBoard();renderAnalysisMoves();
+    analysisRequestId++;analysisSearchHandler=null;analysisGame=new Chess();clearAnalysisArrow();analysisSelected=null;analysisLastMove=null;renderAnalysisBoard();renderAnalysisMoves();
     $('analysis-explain').textContent='New analysis started. White moves first—select a piece, then its destination square.';
   }
   $('new-analysis')?.addEventListener('click',resetAnalysisBoard);
