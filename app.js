@@ -1076,7 +1076,7 @@
   }
   function renderAnalysisMoves(){
     const host=$('analysis-moves');if(!host)return;const hist=analysisGame.history({verbose:true});
-    if(!hist.length){host.innerHTML='<span class="empty">No moves yet. White moves first.</span>';return;}
+    if(!hist.length){host.innerHTML='<span class="empty">No moves yet. White moves first.</span>';renderAnalysisEval();return;}
     host.innerHTML=Array.from({length:Math.ceil(hist.length/2)},(_,i)=>{
       const w=hist[i*2],b=hist[i*2+1],entry=(m,ply)=>m?'<span class="analysis-move">'+escapeHtml(m.san)+' <small>'+m.from+' → '+m.to+'</small><em class="analysis-move-eval">'+(analysisEvalByPly[ply]?analysisScoreLabel(analysisEvalByPly[ply]):'…')+'</em></span>':'';
       return '<div class="analysis-move-row"><b>'+(i+1)+'.</b>'+entry(w,i*2+1)+entry(b,i*2+2)+'</div>';
