@@ -24,7 +24,7 @@
     return (crypto.getRandomValues(new Uint8Array(1))[0]&1) ? 'b' : 'w';
   }
   let pointerDrag = null, dragGhost = null, suppressBoardClick = false;
-  let reviewPosition = null, reviewIndex = -1;
+  let reviewPosition = null, reviewIndex = -1, gameBrowsePly = null;
   let engine = null, engineReady = false, pendingPromotion = null, dragFrom = null;
   let premoveMode = false, queuedPremoves = [];
   const LOCAL_MATCH_KEY='chessverse-local-match-history-v1';
@@ -311,6 +311,8 @@
     if(fill) fill.style.height=Math.max(2,Math.min(98,whiteShare))+'%';
     if(label) label.textContent=score;
   }
+  function gamePositionAt(ply){const pos=new Chess();game.history({verbose:true}).slice(0,ply).forEach(m=>pos.move({from:m.from,to:m.to,promotion:m.promotion||'q'}));return pos;}
+  function updateGameMoveNav(){const total=game.history().length,view=gameBrowsePly===null?total:gameBrowsePly,prev=$('game-move-prev'),next=$('game-move-next'),label=$('game-move-count');if(label)label.textContent=view+' / '+total;if(prev)prev.disabled=view<=0;if(next)next.disabled=view>=total;}
   function render() {
     // Keep the human player's own color at the bottom; never let a stale Flip
     // state put the opponent's army beside the You label.
@@ -319,15 +321,17 @@
     else flipped=false;
     ensureEvalBar();
     boardEl.innerHTML = '';
-    const displayGame = reviewPosition ? new Chess(reviewPosition) : game;
-    const displayLastMove = reviewPosition && reviewResults[reviewIndex] ? {from:reviewResults[reviewIndex].uci.slice(0,2),to:reviewResults[reviewIndex].uci.slice(2,4)} : lastMove;
+    const browsingGame=gameBrowsePly!==null&&!reviewPosition?gamePositionAt(gameBrowsePly):null;
+    const displayGame = reviewPosition ? new Chess(reviewPosition) : (browsingGame||game);
+    const browseHistory=game.history({verbose:true});
+    const displayLastMove = reviewPosition && reviewResults[reviewIndex] ? {from:reviewResults[reviewIndex].uci.slice(0,2),to:reviewResults[reviewIndex].uci.slice(2,4)} : (browsingGame?(browseHistory[gameBrowsePly-1]||null):lastMove);
     const {ranks, cols} = coords();
     const checkedKingColor=displayGame.in_check()?displayGame.turn():null;
     const checkedKingSquare=checkedKingColor?displayGame.board().flatMap((row,r)=>row.map((p,f)=>p&&p.type==='k'&&p.color===checkedKingColor?files[f]+(8-r):null)).find(Boolean):null;
     const matePosition=displayGame.in_checkmate();
     // Build transparent future-piece ghosts for every queued premove in sequence.
     const premoveGhosts=new Map();
-    if(!reviewPosition&&premoveMode&&queuedPremoves.length){
+    if(!reviewPosition&&gameBrowsePly===null&&premoveMode&&queuedPremoves.length){
       const virtualBoard=new Chess(game.fen());
       queuedPremoves.forEach((pm,index)=>{
         try{
@@ -396,15 +400,16 @@
       if ((flipped && file === 7) || (!flipped && file === 0)) {
         const r = document.createElement('i'); r.className = 'rank-coord'; r.textContent = rank; btn.appendChild(r);
       }
-      btn.addEventListener('click', () => { if (!reviewPosition && !suppressBoardClick) onSquare(sq); });
+      btn.addEventListener('click', () => { if (!reviewPosition && gameBrowsePly===null && !suppressBoardClick) onSquare(sq); });
       btn.addEventListener('dragover', e => { if (dragFrom) e.preventDefault(); });
       btn.addEventListener('drop', e => {
         e.preventDefault();
-        if (dragFrom && !reviewPosition) { const from = dragFrom; dragFrom = null; attemptMove(from, sq); }
+        if (dragFrom && !reviewPosition && gameBrowsePly===null) { const from = dragFrom; dragFrom = null; attemptMove(from, sq); }
       });
       boardEl.appendChild(btn);
     }));
-    $('turn-status').textContent = reviewPosition ? 'Reviewing move '+(reviewIndex+1) : (game.game_over() ? 'Game finished' : (gameMode==='pvp' ? (game.turn()==='w'?'White to move':'Black to move') : gameMode==='online' ? (game.turn()===(onlineSide==='white'?'w':'b')?'Your turn — '+(onlineSide==='white'?'White':'Black'):'Opponent to move') : (game.turn() === humanSide ? 'Your turn — '+(humanSide==='w'?'White':'Black') : 'Stockfish to move')));
+    updateGameMoveNav();
+    $('turn-status').textContent = reviewPosition ? 'Reviewing move '+(reviewIndex+1) : (gameBrowsePly!==null?'Viewing move '+gameBrowsePly+' / '+game.history().length : (game.game_over() ? 'Game finished' : (gameMode==='pvp' ? (game.turn()==='w'?'White to move':'Black to move') : gameMode==='online' ? (game.turn()===(onlineSide==='white'?'w':'b')?'Your turn — '+(onlineSide==='white'?'White':'Black'):'Opponent to move') : (game.turn() === humanSide ? 'Your turn — '+(humanSide==='w'?'White':'Black') : 'Stockfish to move'))));
     // The board is oriented from the human player's side: their pieces and
     // player bar are always at the bottom. Never infer colors from DOM labels.
     const topName=$('opponent-name');
@@ -421,7 +426,7 @@
     if(topName)topName.textContent=topColor+' · '+labelFor(topColor);
     if(bottomName)bottomName.textContent=bottomColor+' · '+labelFor(bottomColor);
     if(topStatus)topStatus.textContent=gameMode==='pvp'?'Local player':gameMode==='online'?'Online match':(topColor===humanColor?'Your side':'Computer opponent');
-    if(bottomStatus)bottomStatus.textContent=reviewPosition?'Reviewing move '+(reviewIndex+1):(game.game_over()?'Game finished':(gameMode==='pvp'?(game.turn()==='w'?'White to move':'Black to move'):gameMode==='online'?(game.turn()===(onlineSide==='white'?'w':'b')?'Your turn — '+playerColor:'Opponent to move'):(game.turn()===humanSide?'Your turn — '+humanColor:'Stockfish to move')));
+    if(bottomStatus)bottomStatus.textContent=reviewPosition?'Reviewing move '+(reviewIndex+1):(gameBrowsePly!==null?'Viewing move '+gameBrowsePly+' / '+game.history().length:(game.game_over()?'Game finished':(gameMode==='pvp'?(game.turn()==='w'?'White to move':'Black to move'):gameMode==='online'?(game.turn()===(onlineSide==='white'?'w':'b')?'Your turn — '+playerColor:'Opponent to move'):(game.turn()===humanSide?'Your turn — '+humanColor:'Stockfish to move'))));
     // Attach each clock beside the matching color's name, just like chess.com.
     const whiteClock=$('white-clock'), blackClock=$('black-clock');
     const topClock=topColor==='White'?whiteClock:blackClock;
@@ -916,7 +921,7 @@
     thinking=false; premoveMode=false; queuedPremoves=[];
     game.reset(); // Standard chess start position always has White to move.
     if(game.turn()!=='w')game.reset();
-    gameStartedAt=Date.now(); savedGamePgn=''; humanSide=gameMode==='ai'?chooseHumanSide():'w'; flipped=gameMode==='ai' && humanSide==='b'; reviewPosition=null; reviewIndex=-1; clearSelection(); lastMove=null; thinking=false; pendingPromotion=null; queuedPremoves=[]; resetClock();
+    gameStartedAt=Date.now(); savedGamePgn=''; gameBrowsePly=null; humanSide=gameMode==='ai'?chooseHumanSide():'w'; flipped=gameMode==='ai' && humanSide==='b'; reviewPosition=null; reviewIndex=-1; clearSelection(); lastMove=null; thinking=false; pendingPromotion=null; queuedPremoves=[]; resetClock();
     $('promotion-modal').hidden=true;
     reviewResults=[]; $('review-output').innerHTML='<span class="empty">Play a game, then choose Review game.</span>';
     say(gameMode==='pvp' ? 'Local Player vs Player game started. White moves first.' : (humanSide==='b' ? (engineReady?'You are Black. Stockfish (White) moves first.':'You are Black. Loading Stockfish to move first…') : (engineReady ? 'You are White. Make the first move.' : 'You are White. Loading Stockfish…')));
@@ -991,6 +996,8 @@
   ['custom-minutes','custom-increment'].forEach(id=>$(id).addEventListener('change',()=>{if($('time-control').value==='custom'){resetClock();render();say('Custom clock updated. Start a new game to use it.');}}));
   $('premove-toggle').addEventListener('click',()=>{premoveMode=!premoveMode;if(!premoveMode){queuedPremoves=[];clearSelection();}render();say(premoveMode?'Premove enabled. Queue unlimited moves; illegal destinations are blocked.':'Premove disabled.');});
   $('flip-board').addEventListener('click',()=>{flipped=!flipped;render();});
+  $('game-move-prev')?.addEventListener('click',()=>{const current=gameBrowsePly===null?game.history().length:gameBrowsePly;if(current>0){gameBrowsePly=current-1;selected=null;clearSelection();render();}});
+  $('game-move-next')?.addEventListener('click',()=>{const total=game.history().length,current=gameBrowsePly===null?total:gameBrowsePly;if(current<total){gameBrowsePly=current+1>=total?null:current+1;selected=null;clearSelection();render();}});
   $('undo').addEventListener('click',()=>{
     if (thinking) { engine.postMessage('stop'); thinking=false; }
     game.undo(); if (gameMode==='ai' && game.turn()!==humanSide && game.history().length) game.undo();
