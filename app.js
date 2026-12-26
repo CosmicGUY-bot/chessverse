@@ -40,25 +40,37 @@
     rows.unshift({date:new Date(gameStartedAt).toISOString(),mode:gameMode==='pvp'?'Local PvP':'vs Stockfish',result,moves:game.history(),pgn,fen:game.fen()});
     try{localStorage.setItem(LOCAL_MATCH_KEY,JSON.stringify(rows.slice(0,100)));savedGamePgn=pgn;renderLocalHistory();}catch(e){say('Could not save local match history: device storage is full.');}
   }
+  function buildPremovePosition(){
+    const position=new Chess(game.fen());
+    for(const queued of queuedPremoves){
+      try{
+        const fields=position.fen().split(' ');
+        fields[1]=queued.color;
+        fields[3]='-';
+        const turnPosition=new Chess(fields.join(' '));
+        const move=turnPosition.move({from:queued.from,to:queued.to,promotion:'q'});
+        if(move) { position.load(turnPosition.fen()); }
+      }catch(e){}
+    }
+    return position;
+  }
   function legalPremoveMoves(from,color){
-    const piece=game.get(from);
-    if(!piece||piece.color!==color)return [];
     try{
-      // Validate against the actual current board, not a guessed future position.
-      // A destination occupied by a friendly piece is never a valid premove.
-      const fields=game.fen().split(' ');
-      fields[1]=color;
-      fields[3]='-'; // en-passant rights cannot be assumed for an off-turn premove
-      const position=new Chess(fields.join(' '));
-      return position.moves({square:from,verbose:true}).filter(m=>{
-        const target=game.get(m.to);
+      const position=buildPremovePosition();
+      const piece=position.get(from);
+      if(!piece||piece.color!==color)return [];
+      const fields=position.fen().split(' ');
+      fields[1]=color;fields[3]='-';
+      const turnPosition=new Chess(fields.join(' '));
+      return turnPosition.moves({square:from,verbose:true}).filter(m=>{
+        const target=position.get(m.to);
         if(target&&target.color===color)return false;
         if(piece.type==='p'&&from[0]===m.to[0]){
           if(target)return false;
-          const fromRank=Number(from[1]),toRank=Number(m.to[1]);
-          if(Math.abs(toRank-fromRank)===2){
-            const middle=from[0]+String((fromRank+toRank)/2);
-            if(game.get(middle))return false;
+          const fr=Number(from[1]),tr=Number(m.to[1]);
+          if(Math.abs(tr-fr)===2){
+            const middle=from[0]+String((fr+tr)/2);
+            if(position.get(middle))return false;
           }
         }
         return true;
@@ -67,8 +79,9 @@
   }
   function queuePremove(from,to,color){
     if(!from||!to||from===to)return;
-    const piece=game.get(from);
-    if(!piece||piece.color!==color){say('That square does not contain your selected piece.');return;}
+    const virtual=buildPremovePosition();
+    const piece=virtual.get(from);
+    if(!piece||piece.color!==color){say('That square does not contain your queued piece.');return;}
     const legalTargets=legalPremoveMoves(from,color);
     if(!legalTargets.some(m=>m.to===to)){
       say('Illegal premove: '+from+' cannot move to '+to+'.');
@@ -290,6 +303,9 @@
     const displayGame = reviewPosition ? new Chess(reviewPosition) : game;
     const displayLastMove = reviewPosition && reviewResults[reviewIndex] ? {from:reviewResults[reviewIndex].uci.slice(0,2),to:reviewResults[reviewIndex].uci.slice(2,4)} : lastMove;
     const {ranks, cols} = coords();
+    const checkedKingColor=displayGame.in_check()?displayGame.turn():null;
+    const checkedKingSquare=checkedKingColor?displayGame.board().flatMap((row,r)=>row.map((p,f)=>p&&p.type==='k'&&p.color===checkedKingColor?files[f]+(8-r):null)).find(Boolean):null;
+    const matePosition=displayGame.in_checkmate();
     ranks.forEach(rank => cols.forEach(file => {
       const sq = files[file] + rank, piece = displayGame.get(sq);
       const btn = document.createElement('button');
@@ -315,6 +331,7 @@
       addPremoveNumbers(fromNumbers,'from');
       addPremoveNumbers(toNumbers,'to');
       if (displayLastMove && (displayLastMove.from === sq || displayLastMove.to === sq)) btn.classList.add('last');
+      if(sq===checkedKingSquare)btn.classList.add(matePosition?'checkmate-square':'check-square');
       if (legal.some(m => m.to === sq)) btn.classList.add(piece ? 'capture' : 'legal');
       if (piece) {
         const span = document.createElement('span');
@@ -389,9 +406,10 @@
   function onSquare(sq) {
     if (game.game_over() || clockExpired || pendingPromotion) return;
     if(premoveMode && (gameMode==='ai' && (thinking || game.turn()!==humanSide) || gameMode==='pvp' && (selected || (game.get(sq)&&game.get(sq).color!==game.turn())))){
-      const p=game.get(sq);
+      const virtual=buildPremovePosition();
+      const p=virtual.get(sq);
       if(selected && sq!==selected){
-        const fromPiece=game.get(selected);
+        const fromPiece=virtual.get(selected);
         if(fromPiece){
           if(gameMode==='pvp' && fromPiece.color===game.turn())attemptMove(selected,sq);
           else queuePremove(selected,sq,fromPiece.color);
@@ -419,7 +437,7 @@
     // In local PvP, White must make the first actual move. Black may only queue a premove.
     if(gameMode==='pvp'&&game.history().length===0&&game.turn()!=='w'){say('White must make the first move.');return;}
     if (premoveMode && gameMode==='ai' && (thinking || game.turn() !== humanSide)) { queuePremove(from,to,humanSide); return; }
-    if (premoveMode && gameMode==='pvp' && game.get(from)?.color!==game.turn()) { queuePremove(from,to,game.get(from)?.color); return; }
+    if (premoveMode && gameMode==='pvp' && game.get(from)?.color!==game.turn()) { const virtualPiece=buildPremovePosition().get(from);if(virtualPiece)queuePremove(from,to,virtualPiece.color);return; }
     if ((gameMode==='ai' && (thinking || game.turn() !== humanSide)) || (gameMode==='online' && (!onlineGameId || onlineGameStatus!=='active' || onlineBusy || game.turn()!==(onlineSide==='white'?'w':'b'))) || game.game_over() || clockExpired) return;
     const candidates = game.moves({square:from, verbose:true}).filter(m => m.to === to);
     if (!candidates.length) { clearSelection(); render(); return; }
@@ -819,7 +837,7 @@
     const squareEl=e.target.closest('.square');
     const pieceEl=e.target.closest('.piece');
     if(!squareEl || !pieceEl) return;
-    const from=squareEl.dataset.square, piece=game.get(from);
+    const from=squareEl.dataset.square, piece=(premoveMode&&gameMode==='pvp'&&game.get(from)?.color!==game.turn())?buildPremovePosition().get(from):game.get(from);
     if(!piece || (gameMode==='pvp'?(piece.color!==game.turn()&&!(premoveMode&&piece.color!==game.turn())):piece.color!==humanSide)) return;
     const rect=pieceEl.getBoundingClientRect();
     pointerDrag={pointerId:e.pointerId,from,startX:e.clientX,startY:e.clientY,dragging:false,offsetX:rect.width/2,offsetY:rect.height/2};
