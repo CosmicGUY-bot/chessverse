@@ -1152,13 +1152,33 @@
       const best=analysisUciMove(afterFen,afterBest);
       const loss=beforeScore&&afterScore&&beforeScore.kind==='cp'&&afterScore.kind==='cp'
         ?(mover==='w'?beforeScore.value-afterScore.value:afterScore.value-beforeScore.value)/100:null;
-      let verdict='Evaluation before: '+label(beforeScore)+'; after: '+label(afterScore)+'. ';
-      if(loss!==null)verdict+=loss<=.15?'Your move maintained or improved the evaluation. ':loss<.5?'Small inaccuracy. ':loss<1.2?'This move gave away some advantage. ':'This move caused a major evaluation drop. ';
-      const bestText=best?'Best move for '+(sideToMove==='w'?'White':'Black')+': '+best.from+' → '+best.to+' ('+best.san+'). ':'No legal best move was returned. ';
+      const history=analysisGame.history({verbose:true});
+      const uciFor=m=>m.from+m.to+(m.promotion||'');
+      const prefix=history.slice(0,-1).map(uciFor),playedUci=uciFor(move);
+      const book=isBookMove(prefix,playedUci);
+      const legalCount=new Chess(beforeFen).moves().length;
+      const moverBest=beforeScore&&beforeScore.kind==='cp'?(mover==='w'?beforeScore.value:-beforeScore.value)/100:0;
+      const classification=loss===null?'Unrated':moveClass(loss,legalCount,false,book,moverBest);
+      const lossText=loss===null?'Mate or forced result detected; compare the displayed evaluations.':
+        loss>0.10?'This move worsened your position by '+loss.toFixed(2)+' pawns. The opponent gained roughly '+loss.toFixed(2)+' pawns of advantage.':
+        loss< -0.10?'This move improved your position by '+Math.abs(loss).toFixed(2)+' pawns and reduced the opponent’s advantage.':
+        'The evaluation barely changed; neither side gained a meaningful advantage from this move.';
+      const classText=classification==='Book'?'📖 BOOK MOVE — This follows a recognised opening line.':
+        classification==='Brilliant'?'✨ BRILLIANT — A strong, accurate move involving a sound sacrifice.':
+        classification==='Best'?'⭐ BEST — The engine’s top choice or effectively equal to it.':
+        classification==='Great'?'GREAT — A particularly strong move.':
+        classification==='Excellent'?'EXCELLENT — Very close to the best continuation.':
+        classification==='Good'?'GOOD — A reasonable move with only a small evaluation loss.':
+        classification==='Inaccuracy'?'INACCURACY — A better move was available; your position became less favourable.':
+        classification==='Mistake'?'MISTAKE — This gives the opponent a noticeable advantage.':
+        classification==='Blunder'?'BLUNDER — A serious error that substantially worsens your position.':
+        classification==='Miss'?'MISSED WIN — You missed a chance to secure a winning advantage.':'Move quality could not be classified reliably.';
+      const bestText=best?'Better continuation: '+best.san+' ('+best.from+' → '+best.to+'). ':'No legal best move was returned. ';
+      const swingText='Evaluation (White perspective): '+label(beforeScore)+' → '+label(afterScore)+'. ';
       if(best)showAnalysisArrow(best.from,best.to);
-      const why=best?analysisWhy(best,afterFen):'';
+      const why=best?'The opponent’s best reply after your move is '+best.from+' → '+best.to+'.':'';
       analysisEvalByPly[analysisGame.history().length]=afterScore;renderAnalysisMoves();
-      out.textContent='YOUR MOVE — '+analysisExplainMove(move)+' '+verdict+'BEST MOVE NOW — '+bestText+why;
+      out.textContent='YOUR MOVE — '+analysisExplainMove(move)+'\n\n'+classText+'\n'+lossText+'\n'+swingText+bestText+why;
       analysisEngine.onmessage=engineMessage;
     };
     const engineMessage=e=>{
