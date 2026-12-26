@@ -2,51 +2,115 @@
 <html lang="en">
 <head>
   <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-  <meta name="theme-color" content="#101a18"><meta name="description" content="ChessVerse — play chess against the computer and review your game.">
-  <title>ChessVerse — Play Chess</title><link rel="stylesheet" href="style.css">
+  <meta name="theme-color" content="#171817"><meta name="description" content="ChessVerse — play chess online, against bots, or with friends.">
+  <title>ChessVerse — Think. Play. Improve.</title><link rel="stylesheet" href="style.css">
   <script defer src="https://cdnjs.cloudflare.com/ajax/libs/chess.js/0.10.3/chess.min.js"></script>
   <script defer src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.50.0/dist/umd/supabase.js"></script>
   <script defer src="app.js"></script>
 </head>
 <body>
-<header class="topbar"><a class="brand" href="./"><span class="brand-mark">♞</span> Chess<span>Verse</span></a><nav><a href="#play">Play</a><a href="#analysis">Analysis</a><a href="https://github.com/CosmicGUY-bot/chessverse" target="_blank" rel="noreferrer">GitHub ↗</a></nav></header>
-<main class="shell">
-  <section class="hero"><div><p class="eyebrow">YOUR NEXT MOVE STARTS HERE</p><h1>Think. Play. <em>Improve.</em></h1><p class="sub">A clean chess experience with computer opponents and game review.</p></div><div class="hero-pill"><span class="live-dot"></span> LOCAL GAME</div></section>
-  <section class="workspace" id="play">
-    <div class="board-panel">
-      <div class="playerbar"><div class="avatar">♟</div><div><b>ChessVerse AI</b><small id="ai-status">Computer opponent</small></div><span class="rating" id="ai-level-label">Level 3</span></div>
-      <div class="board-wrap"><div id="board" class="board" role="grid" aria-label="Chess board"></div></div>
-      <div class="playerbar bottom-player"><div class="avatar user-avatar">♙</div><div><b>You</b><small id="turn-status">Your turn — White</small></div><span class="rating">YOU</span></div>
-    </div>
-    <aside class="side-panel">
-      <div class="panel-head"><div><p class="eyebrow">GAME SETUP</p><h2>New game</h2></div><span class="status-chip" id="game-state">READY</span></div>
-      <label for="game-mode">Game mode</label><select id="game-mode"><option value="ai" selected>Player vs Computer</option><option value="pvp">Player vs Player · Local</option><option value="online">Online · 1 vs 1</option></select>
-      <section class="online-panel" id="online-panel" hidden>
-        <div class="online-head"><b>ChessVerse Online</b><span id="online-connection" class="online-state">Connecting…</span></div>
-        <div id="online-account" class="online-account">Sign in to save your profile and game history.</div>
-        <div class="online-actions"><button id="google-signin" class="google-button">Continue with Google</button><button id="google-signout" hidden>Sign out</button></div>
-        <button id="find-match" class="primary online-find" disabled>Find an opponent</button>
-        <div id="online-message" class="online-message" aria-live="polite">Sign in to play online.</div>
-        <div class="online-history"><div class="online-history-head"><b>Recent games</b><button id="refresh-history" class="text-button">Refresh</button></div><div id="online-history-list" class="online-history-list"><span class="empty">Your completed online games will appear here.</span></div></div>
+<header class="topbar">
+  <a class="brand" href="#" data-nav="home"><span class="brand-mark">♞</span> Chess<span>Verse</span></a>
+  <div class="topbar-right"><span class="topbar-status"><i></i> CHESS PLATFORM</span><button class="mobile-menu" id="mobile-menu" aria-label="Toggle navigation">☰</button></div>
+</header>
+<div class="app-shell">
+  <aside class="sidebar">
+    <div class="sidebar-label">MENU</div>
+    <button class="side-link active" data-nav="home"><span>⌂</span> Home</button>
+    <div class="sidebar-label side-gap">PLAY</div>
+    <button class="side-link" data-nav="online"><span>◎</span> Play Online</button>
+    <button class="side-link" data-nav="bot"><span>♟</span> Play vs Bot</button>
+    <button class="side-link" data-nav="pvp"><span>♙</span> Play PvP</button>
+    <div class="sidebar-label side-gap">MORE</div>
+    <button class="side-link" data-nav="analysis"><span>⌁</span> Analysis</button>
+    <button class="side-link" data-nav="settings"><span>⚙</span> Settings</button>
+    <button class="side-link" data-nav="info"><span>ⓘ</span> Info</button>
+    <div class="sidebar-bottom"><div class="sidebar-mark">♞</div><div><b>ChessVerse</b><small>Think. Play. Improve.</small></div></div>
+  </aside>
+  <main class="main-content">
+    <section class="app-view active" id="home-view">
+      <div class="home-hero">
+        <div><p class="eyebrow">WELCOME TO CHESSVERSE</p><h1>Think. Play.<br><em>Improve.</em></h1><p class="home-sub">Your chess space. Play a quick match, challenge the engine, or study every move.</p><div class="home-actions"><button class="primary" data-nav="bot">Start playing <span>→</span></button><button class="secondary" data-nav="analysis">Explore analysis</button></div></div>
+        <div class="hero-board-art" aria-hidden="true"><div class="art-glow"></div><div class="art-piece">♞</div><div class="art-caption">MAKE YOUR MOVE</div></div>
+      </div>
+      <div class="section-heading"><div><p class="eyebrow">CHOOSE YOUR GAME</p><h2>Ready to play?</h2></div><span class="section-hint">Pick a mode to begin</span></div>
+      <div class="mode-grid">
+        <button class="mode-card online-card" data-nav="online"><span class="mode-icon">◎</span><span class="mode-title">Play Online</span><span class="mode-desc">Find an opponent and play live.</span><span class="mode-arrow">↗</span></button>
+        <button class="mode-card bot-card" data-nav="bot"><span class="mode-icon">♟</span><span class="mode-title">Play vs Bot</span><span class="mode-desc">Challenge Stockfish at your level.</span><span class="mode-arrow">↗</span></button>
+        <button class="mode-card pvp-card" data-nav="pvp"><span class="mode-icon">♙</span><span class="mode-title">Play PvP</span><span class="mode-desc">Play locally with a friend.</span><span class="mode-arrow">↗</span></button>
+        <button class="mode-card analysis-card" data-nav="analysis"><span class="mode-icon">⌁</span><span class="mode-title">Game Analysis</span><span class="mode-desc">Review moves and learn from the engine.</span><span class="mode-arrow">↗</span></button>
+      </div>
+      <div class="home-footer-note"><span class="live-dot"></span> Your board, your pace, your next move.</div>
+    </section>
+
+    <section class="app-view" id="play-view">
+      <div class="view-heading"><div><p class="eyebrow">CHESS ARENA</p><h1 id="play-title">Play vs Bot</h1><p>Make your move. Every game is a new opportunity to improve.</p></div><span class="hero-pill"><span class="live-dot"></span> GAME ROOM</span></div>
+      <section class="workspace" id="play">
+        <div class="board-panel">
+          <div class="playerbar"><div class="avatar">♟</div><div><b id="opponent-name">ChessVerse AI</b><small id="ai-status">Stockfish opponent</small></div><span class="rating" id="ai-level-label">Level 3</span></div>
+          <div class="board-wrap"><div id="board" class="board theme-classic" role="grid" aria-label="Chess board"></div></div>
+          <div class="playerbar bottom-player"><div class="avatar user-avatar">♙</div><div><b>You</b><small id="turn-status">Your turn — White</small></div><span class="rating">YOU</span></div>
+        </div>
+        <aside class="side-panel">
+          <div class="panel-head"><div><p class="eyebrow">GAME SETUP</p><h2>New game</h2></div><span class="status-chip" id="game-state">READY</span></div>
+          <label for="game-mode">Game mode</label><select id="game-mode"><option value="ai" selected>Player vs Computer</option><option value="pvp">Player vs Player · Local</option><option value="online">Online · 1 vs 1</option></select>
+          <section class="online-panel" id="online-panel" hidden>
+            <div class="online-head"><b>ChessVerse Online</b><span id="online-connection" class="online-state">Connecting…</span></div>
+            <div id="online-account" class="online-account">Sign in to save your profile and game history.</div>
+            <div class="online-actions"><button id="google-signin" class="google-button">Continue with Google</button><button id="google-signout" hidden>Sign out</button></div>
+            <button id="find-match" class="primary online-find" disabled>Find an opponent</button>
+            <div id="online-message" class="online-message" aria-live="polite">Sign in to play online.</div>
+            <div class="online-history"><div class="online-history-head"><b>Recent games</b><button id="refresh-history" class="text-button">Refresh</button></div><div id="online-history-list" class="online-history-list"><span class="empty">Your completed online games will appear here.</span></div></div>
+          </section>
+          <label for="level">AI difficulty</label><select id="level"><option value="1">Level 1 · Beginner</option><option value="2">Level 2 · Easy</option><option value="3" selected>Level 3 · Casual</option><option value="4">Level 4 · Intermediate</option><option value="5">Level 5 · Advanced</option><option value="6">Level 6 · Expert</option></select>
+          <label for="time-control">Time control</label><select id="time-control"><option value="3+0">3 min · No increment</option><option value="5+0" selected>5 min · No increment</option><option value="10+0">10 min · No increment</option><option value="3+2">3 min · +2 sec increment</option><option value="5+3">5 min · +3 sec increment</option><option value="10+5">10 min · +5 sec increment</option><option value="custom">Custom</option></select>
+          <div class="custom-time-controls" id="custom-time-controls" hidden><label for="custom-minutes">Your time (minutes)</label><input id="custom-minutes" type="number" min="1" max="180" step="1" value="5"><label for="custom-increment">Increment per move (seconds)</label><input id="custom-increment" type="number" min="0" max="600" step="1" value="0"><small>Set increment to 0 for no extra time.</small></div>
+          <div class="clock-row"><div class="clock" id="white-clock">5:00</div><span>YOUR CLOCK</span><div class="clock" id="black-clock">5:00</div></div>
+          <div class="button-row"><button class="primary" id="new-game">New game</button><button id="flip-board">Flip</button></div>
+          <div class="button-row"><button id="premove-toggle">Premove: Off</button><button id="undo">↶ Undo</button></div>
+          <div class="button-row"><button id="sound-toggle" aria-pressed="true">♪ Sound: On</button><span class="note">Move, capture, check &amp; end sounds</span></div>
+          <div class="button-row"><button id="hint">✦ Hint</button><button id="copy-pgn">Copy PGN</button></div>
+          <div class="moves-head"><h3>Move history</h3></div><div id="moves" class="moves"><p class="empty">Moves will appear here.</p></div>
+          <div class="note" id="notice" aria-live="polite">Choose a square to make your first move.</div>
+        </aside>
       </section>
-      <label for="level">AI difficulty</label><select id="level"><option value="1">Level 1 · Beginner</option><option value="2">Level 2 · Easy</option><option value="3" selected>Level 3 · Casual</option><option value="4">Level 4 · Intermediate</option><option value="5">Level 5 · Advanced</option><option value="6">Level 6 · Expert</option></select>
-      <label for="time-control">Time control</label><select id="time-control"><option value="3+0">3 min · No increment</option><option value="5+0" selected>5 min · No increment</option><option value="10+0">10 min · No increment</option><option value="3+2">3 min · +2 sec increment</option><option value="5+3">5 min · +3 sec increment</option><option value="10+5">10 min · +5 sec increment</option><option value="custom">Custom</option></select>
-      <div class="custom-time-controls" id="custom-time-controls" hidden><label for="custom-minutes">Your time (minutes)</label><input id="custom-minutes" type="number" min="1" max="180" step="1" value="5"><label for="custom-increment">Increment per move (seconds)</label><input id="custom-increment" type="number" min="0" max="600" step="1" value="0"><small>Set increment to 0 for no extra time.</small></div>
-      <div class="clock-row"><div class="clock" id="white-clock">5:00</div><span>YOUR CLOCK</span><div class="clock" id="black-clock">5:00</div></div>
-      <div class="button-row"><button class="primary" id="new-game">New game</button><button id="flip-board">Flip</button></div>
-      <div class="button-row"><button id="premove-toggle">Premove: Off</button><button id="undo">↶ Undo</button></div>
-      <div class="button-row"><button id="sound-toggle" aria-pressed="true">♪ Sound: On</button><span class="note">Soft move, capture, check &amp; game-end sounds</span></div>
-      <div class="button-row"><button id="hint">✦ Hint</button><button id="copy-pgn">Copy PGN</button></div>
-      <div class="moves-head"><h3>Move history</h3></div>
-      <div id="moves" class="moves"><p class="empty">Moves will appear here.</p></div>
-      <div class="note" id="notice" aria-live="polite">Choose a square to make your first move.</div>
-    </aside>
-  </section>
-  <section class="analysis" id="analysis">
-    <div class="analysis-title"><div><p class="eyebrow">AFTER THE GAME</p><h2>Game review</h2></div><div class="analysis-actions"><label for="analysis-depth">Analysis depth</label><select id="analysis-depth"><option value="8">Quick · Depth 8</option><option value="10" selected>Standard · Depth 10</option><option value="12">Deep · Depth 12</option><option value="14">Maximum · Depth 14</option></select><button id="review" class="primary">Review game</button></div></div>
-    <p class="analysis-intro">Run a free local Stockfish review. Explore each move, compare it with the engine's best choice, see evaluation loss, and learn why a move was accurate or a mistake. Quick analysis finishes sooner; deeper analysis can be more accurate but takes longer.</p>
-    <div id="review-output" class="review-output"><span class="empty">Play a game, then choose Review game to analyse every move.</span></div>
-  </section>
-  <footer>ChessVerse · Built for learning and better chess. <span>© 2026</span></footer>
-</main>
+    </section>
+
+    <section class="app-view" id="analysis-view">
+      <section class="analysis" id="analysis">
+        <div class="analysis-title"><div><p class="eyebrow">AFTER THE GAME</p><h2>Game review</h2></div><div class="analysis-actions"><label for="analysis-depth">Analysis depth</label><select id="analysis-depth"><option value="8">Quick · Depth 8</option><option value="10" selected>Standard · Depth 10</option><option value="12">Deep · Depth 12</option><option value="14">Maximum · Depth 14</option></select><button id="review" class="primary">Review game</button></div></div>
+        <p class="analysis-intro">Run a free local Stockfish review. Explore each move, compare it with the engine's best choice, see evaluation loss, and learn why a move was accurate or a mistake. Quick analysis finishes sooner; deeper analysis can be more accurate but takes longer.</p>
+        <div id="review-output" class="review-output"><span class="empty">Play a game, then choose Review game to analyse every move.</span></div>
+      </section>
+    </section>
+
+    <section class="app-view" id="settings-view">
+      <div class="view-heading"><div><p class="eyebrow">MAKE IT YOURS</p><h1>Settings</h1><p>Customize the board and the way you play.</p></div></div>
+      <div class="settings-grid">
+        <section class="settings-card"><div class="settings-card-head"><span class="settings-icon">▦</span><div><h2>Board appearance</h2><p>Choose the look of your chessboard.</p></div></div>
+          <label for="board-theme">Board theme</label><select id="board-theme"><option value="classic">Classic green</option><option value="wood">Warm wood</option><option value="blue">Ocean blue</option><option value="mono">Slate monochrome</option></select>
+          <label for="piece-style">Piece design</label><select id="piece-style"><option value="3d">3D shaded · Classic</option><option value="flat">Flat · Minimal</option></select>
+          <label class="setting-check"><input type="checkbox" id="show-coordinates" checked> Show board coordinates</label>
+          <label class="setting-check"><input type="checkbox" id="show-legal" checked> Show legal move hints</label>
+        </section>
+        <section class="settings-card"><div class="settings-card-head"><span class="settings-icon">◉</span><div><h2>Board view</h2><p>Adjust your board orientation.</p></div></div>
+          <div class="setting-preview"><div class="mini-board"><span>♜</span><span>♞</span><span>♝</span><span>♛</span><span>♚</span><span>♝</span><span>♞</span><span>♜</span></div><div><b>Board orientation</b><small>Flip the board to play from the opposite side.</small></div></div>
+          <button id="settings-flip" class="settings-action">↻ Flip board</button>
+          <button class="settings-action" data-nav="bot">Open game room →</button>
+        </section>
+      </div>
+      <div class="settings-footnote">Your display preferences apply to the board immediately.</div>
+    </section>
+
+    <section class="app-view" id="info-view">
+      <div class="view-heading"><div><p class="eyebrow">ABOUT THE PLATFORM</p><h1>ChessVerse</h1><p>A clean space to play, learn, and enjoy chess.</p></div></div>
+      <div class="info-grid">
+        <article class="info-card"><span>♟</span><h2>Play your way</h2><p>Challenge the computer, play locally with a friend, or find an online opponent.</p></article>
+        <article class="info-card"><span>⌁</span><h2>Learn from every move</h2><p>Use the Stockfish-powered game review to explore evaluations and move quality.</p></article>
+        <article class="info-card"><span>⚙</span><h2>Your board, your style</h2><p>Choose a board theme, piece appearance, coordinates, and board orientation.</p></article>
+      </div>
+      <footer>ChessVerse · Think. Play. Improve. <span>© 2026</span></footer>
+    </section>
+  </main>
+</div>
 </body></html>
