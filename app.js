@@ -1048,6 +1048,7 @@
     const sx=a.x+dx/len*2.8,sy=a.y+dy/len*2.8,ex=b.x-dx/len*5.2,ey=b.y-dy/len*5.2;
     svg.innerHTML='<defs><marker id="analysis-arrow-head" markerWidth="4" markerHeight="4" refX="3.1" refY="2" orient="auto"><path d="M0,0 L3.5,2 L0,4 Z" fill="#f2c94c"/></marker></defs><line x1="'+sx+'" y1="'+sy+'" x2="'+ex+'" y2="'+ey+'" stroke="#f2c94c" stroke-width="1.05" stroke-linecap="round" marker-end="url(#analysis-arrow-head)" opacity=".78"/>'; 
   }
+  const solidAnalysisGlyph=type=>({k:'♚',q:'♛',r:'♜',b:'♝',n:'♞',p:'♟'}[type]||'');
   const analysisBoard=$('analysis-board');
   function renderAnalysisBoard(){
     if(!analysisBoard)return;analysisBoard.innerHTML='';
@@ -1057,7 +1058,7 @@
       if(analysisSelected===sq)btn.classList.add('selected');
       if(analysisLastMove&&(analysisLastMove.from===sq||analysisLastMove.to===sq))btn.classList.add('last');
       if(analysisSelected&&analysisGame.moves({square:analysisSelected,verbose:true}).some(m=>m.to===sq))btn.classList.add(p?'capture':'legal');
-      if(p){const piece=document.createElement('span');piece.className='analysis-piece '+(p.color==='w'?'piece-white':'piece-black');piece.textContent=pieceGlyph(p.color,p.type);btn.appendChild(piece);}
+      if(p){const piece=document.createElement('span');piece.className='analysis-piece '+(p.color==='w'?'piece-white':'piece-black');piece.textContent=solidAnalysisGlyph(p.type);piece.setAttribute('aria-label',(p.color==='w'?'White ':'Black ')+({k:'king',q:'queen',r:'rook',b:'bishop',n:'knight',p:'pawn'}[p.type]||'piece'));btn.appendChild(piece);}
       if(rank===1){const coord=document.createElement('i');coord.className='analysis-coord';coord.textContent=files[file];btn.appendChild(coord);}
       if(file===0){const coord=document.createElement('i');coord.className='analysis-rank';coord.textContent=rank;btn.appendChild(coord);}
       btn.addEventListener('click',()=>{if(analysisSuppressClick){analysisSuppressClick=false;return;}analysisSquareClick(sq);});
@@ -1189,9 +1190,37 @@
   $('new-analysis')?.addEventListener('click',resetAnalysisBoard);
   $('analysis-reset')?.addEventListener('click',resetAnalysisBoard);
   $('analysis-undo')?.addEventListener('click',()=>{const m=analysisGame.undo();if(m){analysisLastMove=null;analysisSelected=null;renderAnalysisBoard();renderAnalysisMoves();$('analysis-explain').textContent='Last move undone. Continue exploring the position.';}});
-  if(analysisBoard){analysisBoard.addEventListener('pointerdown',e=>{const el=e.target.closest('.analysis-square');if(!el)return;const p=analysisGame.get(el.dataset.square);if(p&&p.color===analysisGame.turn())analysisDragStart={from:el.dataset.square,x:e.clientX,y:e.clientY};});}
   let analysisDragStart=null;
-  if(analysisBoard){analysisBoard.addEventListener('pointerup',e=>{if(!analysisDragStart)return;const d=analysisDragStart;analysisDragStart=null;if(Math.hypot(e.clientX-d.x,e.clientY-d.y)>7){const target=document.elementFromPoint(e.clientX,e.clientY)?.closest('.analysis-square');if(target&&target.dataset.square!==d.from){analysisSuppressClick=true;analysisSquareClick(d.from);analysisSquareClick(target.dataset.square);window.setTimeout(()=>analysisSuppressClick=false,300);}}});renderAnalysisBoard();renderAnalysisMoves();}
+  if(analysisBoard){
+    analysisBoard.addEventListener('pointerdown',e=>{
+      const el=e.target.closest('.analysis-square');if(!el)return;
+      const from=el.dataset.square,p=analysisGame.get(from);
+      if(!p||p.color!==analysisGame.turn())return;
+      analysisDragStart={pointerId:e.pointerId,from,x:e.clientX,y:e.clientY,moved:false};
+      e.preventDefault();
+    });
+    document.addEventListener('pointermove',e=>{
+      if(!analysisDragStart||e.pointerId!==analysisDragStart.pointerId)return;
+      if(Math.hypot(e.clientX-analysisDragStart.x,e.clientY-analysisDragStart.y)>6)analysisDragStart.moved=true;
+      if(analysisDragStart.moved)e.preventDefault();
+    },{passive:false});
+    document.addEventListener('pointerup',e=>{
+      if(!analysisDragStart||e.pointerId!==analysisDragStart.pointerId)return;
+      const drag=analysisDragStart;analysisDragStart=null;
+      if(!drag.moved)return;
+      const under=document.elementFromPoint(e.clientX,e.clientY);
+      const target=under?.closest?.('.analysis-square');
+      if(target&&analysisBoard.contains(target)&&target.dataset.square!==drag.from){
+        analysisSuppressClick=true;
+        analysisSquareClick(drag.from);
+        analysisSquareClick(target.dataset.square);
+        window.setTimeout(()=>{analysisSuppressClick=false;},450);
+      }
+      e.preventDefault();
+    },{passive:false});
+    document.addEventListener('pointercancel',()=>{analysisDragStart=null;});
+    renderAnalysisBoard();renderAnalysisMoves();
+  }
 
   $('review').addEventListener('click',runReview);
   $('level').addEventListener('change',()=>{ $('ai-level-label').textContent='Level '+level(); say('Stockfish search depth updated for the next move.'); });
