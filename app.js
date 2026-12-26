@@ -1132,7 +1132,7 @@
     const beforeTurn=beforeFen.split(' ')[1];
     let phase='before',beforeScore=null,afterScore=null,afterBest=null,lastScore=null;
     const parseScore=(line,turn)=>{
-      const m=line.match(/\\bscore\\s+(cp|mate)\\s+(-?\\d+)/);if(!m)return null;
+      const m=line.match(/\bscore\s+(cp|mate)\s+(-?\d+)/);if(!m)return null;
       let value=Number(m[2]);if(turn==='b')value=-value;
       return {kind:m[1],value};
     };
@@ -1157,7 +1157,7 @@
         const sc=parseScore(line,phase==='before'?beforeTurn:sideToMove);if(sc)lastScore=sc;
       }
       if(line.startsWith('bestmove ')){
-        const uci=line.trim().split(/\\s+/)[1];
+        const uci=line.trim().split(/\s+/)[1];
         if(phase==='before'){
           beforeScore=lastScore;phase='after';lastScore=null;
           analysisEngine.postMessage('position fen '+afterFen);
