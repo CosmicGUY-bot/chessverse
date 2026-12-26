@@ -42,6 +42,8 @@ const minifiedHtml = await minify(html, {
   removeAttributeQuotes: false
 });
 
+await fs.cp(path.join(root, "assets"), path.join(out, "assets"), { recursive: true });
+
 await Promise.all([
   fs.writeFile(path.join(out, "index.html"), minifiedHtml),
   fs.writeFile(path.join(out, "app.js"), protectedApp),
