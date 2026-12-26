@@ -459,3 +459,6 @@ select{background:#171917;border-color:#41443e;color:#f0f1ed}
 .premove-ghost.piece-black{color:#171b18;text-shadow:0 1px 2px #fff}
 @media(max-width:700px){.premove-ghost{font-size:clamp(28px,8vw,49px)}}
 @media(max-width:390px){.premove-ghost{font-size:clamp(25px,7.8vw,38px)}}
+
+/* Player clocks sit beside the matching player's name, not in the setup panel. */
+.playerbar{min-width:0}.player-clock{margin-left:auto;min-width:68px;text-align:center;padding:8px 12px;border-radius:7px;background:#0d1913;color:#f4f5ed;font:700 17px 'DM Sans',sans-serif;letter-spacing:.4px;font-variant-numeric:tabular-nums;border:1px solid #465348}.player-clock.rating{margin-left:auto}.playerbar .rating:not(.player-clock){margin-left:8px}@media(max-width:420px){.player-clock{min-width:59px;padding:7px 8px;font-size:15px}.playerbar{gap:7px}.playerbar b{font-size:12px}}
