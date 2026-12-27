@@ -51,7 +51,7 @@ await Promise.all([
   fs.writeFile(path.join(out, "stockfish-worker.js"), worker)
 ]);
 
-for (const optional of ["favicon.ico", "robots.txt", "CNAME"]) {
+for (const optional of ["favicon.ico", "favicon.svg", "robots.txt", "CNAME"]) {
   try { await fs.copyFile(path.join(root, optional), path.join(out, optional)); }
   catch (error) { if (error.code !== "ENOENT") throw error; }
 }
